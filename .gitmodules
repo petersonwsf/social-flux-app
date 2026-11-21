@@ -1,0 +1,24 @@
+[submodule "authentication_service"]
+	path = authentication_service
+	url = https://github.com/petersonwsf/social-flux-authentication-service.git
+[submodule "profile_service"]
+	path = profile_service
+	url = https://github.com/petersonwsf/social-flux-profile-service.git
+[submodule "social_graph_service"]
+	path = social_graph_service
+	url = https://github.com/petersonwsf/social-flux-social-graph-service.git
+[submodule "post_service"]
+	path = post_service
+	url = https://github.com/petersonwsf/social-flux-post-service.git
+[submodule "notification_service"]
+	path = notification_service
+	url = https://github.com/petersonwsf/social-flux-notification-service.git
+[submodule "FrontEnd"]
+	path = FrontEnd
+	url = https://github.com/petersonwsf/social-flux-frontend.git
+[submodule "libs/socialflux-events"]
+	path = libs/socialflux-events
+	url = https://github.com/petersonwsf/social-flux-lib-events.git
+[submodule "libs/socialflux-media"]
+	path = libs/socialflux-media
+	url = https://github.com/petersonwsf/social-flux-lib-media.git

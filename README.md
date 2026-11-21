@@ -63,3 +63,15 @@ Todos os domínios já foram migrados: o backend legado (Javalin + MySQL) foi de
 
 Veja `authentication_service/README.md`, `profile_service/README.md`, `docs/plano-dominio-identidade-servico-proprio.md` e `docs/plano-dominio-perfil-servico-proprio.md`.
 
+
+## Repositórios e submódulos
+
+Este repositório é o **pai** da aplicação: guarda a infraestrutura, a documentação, o `docker-compose.yml` e os scripts. Cada serviço, o frontend e as bibliotecas compartilhadas têm repositório próprio e entram aqui como **submódulos** git (`.gitmodules`).
+
+```bash
+git clone --recurse-submodules https://github.com/petersonwsf/social-flux-app.git
+# em um clone já feito:
+git submodule update --init --recursive
+# trazer as versões mais novas dos submódulos:
+git submodule update --remote
+```
