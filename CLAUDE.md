@@ -109,9 +109,10 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
    - Gateway, compose, scripts or cross-cutting change → update the root `docs/ARCHITECTURE.md`.
 3. **Commit after each small, completed task** — one logical change per commit.
 4. **Never commit or push to `main`.** Work on a branch (`feat/...`, `fix/...`, `docs/...`) and open a PR.
-5. **Ask before:** adding dependencies, changing a database schema (new migration or `schema.sql`), changing `docker-compose.yml` or the `Caddyfile`, changing authentication/session/token logic, or changing an event/API contract.
-6. Frontends must be **responsive and mobile-first**, using Bootstrap breakpoints (`d-lg-*`, `col-md-*`…); the authenticated layout uses a sidebar on desktop and header/footer bars on mobile.
-7. Always run the tests (`mvn test`) after a new implementation in a Spring service.
+5. **Commit each change in the repository of the service it belongs to, never in the parent.** Every service (`FrontEnd/`, `authentication_service/`, `profile_service/`, `social_graph_service/`, `post_service/`, `notification_service/`, `libs/*`) has its own GitHub repository (`petersonwsf/social-flux-<service>`) with its own CI/CD. The local `social_flux` folder is only a workspace: its `origin` (`social-flux`) has no pipelines and must not receive commits, pushes or PRs for service changes. Clone the service's repository into a scratch folder, apply the change there (keeping that repository's line endings), push the branch and open the PR **only there**. Root-level files (`docker-compose.yml`, `.env.example`, `docs/`, `scripts/`, this file) belong to `social-flux-app`. Merging into a service's `main` triggers its CD (deploy to the VPS), so merge only after its CI is green.
+6. **Ask before:** adding dependencies, changing a database schema (new migration or `schema.sql`), changing `docker-compose.yml` or the `Caddyfile`, changing authentication/session/token logic, or changing an event/API contract.
+7. Frontends must be **responsive and mobile-first**, using Bootstrap breakpoints (`d-lg-*`, `col-md-*`…); the authenticated layout uses a sidebar on desktop and header/footer bars on mobile.
+8. Always run the tests (`mvn test`) after a new implementation in a Spring service.
 
 ## Security
 - Never commit or expose secrets (JWT keys, DB/RabbitMQ passwords). Use the root `.env` (gitignored) and keep `.env.example` with variable names/placeholders only.
@@ -144,4 +145,4 @@ Examples: `feat(perfil): adiciona filtro de busca por nome` · `fix(auth): corri
 - No `any`, no secrets, no leftover `console.log` / `System.out.println` / debug logs.
 - Spring service tests passing.
 - `docs/ARCHITECTURE.md`, `FrontEnd/docs/COMPONENTS.md` and README updated where relevant.
-- Committed on a branch with a proper Conventional Commit message.
+- Committed on a branch **in the service's own repository** (never in the parent) with a proper Conventional Commit message.
