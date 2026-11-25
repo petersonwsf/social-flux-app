@@ -34,6 +34,7 @@ docker compose --profile apps up -d --build     # http://localhost:8080
 
 - Caixa de e-mail (verificação/redefinição de senha): http://localhost:8025
 - Painel do RabbitMQ: http://localhost:15672 (usuário/senha: `RABBITMQ_USER`/`RABBITMQ_PASSWORD` do `.env`)
+- Logs de todos os serviços no Grafana (Loki), seguindo uma ação por todos eles pelo `correlationId`: `docker compose --profile apps --profile observability up -d` → http://localhost:3000 (usuário/senha: `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` do `.env`)
 
 ## Como as peças se falam
 

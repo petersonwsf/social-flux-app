@@ -25,6 +25,7 @@
 #   notification_service     notificações geradas pelos eventos dos outros serviços, com tempo real por SSE (resource server)
 #   frontend                 SPA (nginx)
 #   gateway                  Caddy: mesma origem para frontend, /auth, /api e /media
+#   loki / alloy / grafana   (perfil `observability`) logs de todos os containers pesquisáveis em http://localhost:3000
 name: social-flux
 
 services:
@@ -247,6 +248,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "127.0.0.1:${AUTH_SERVICE_PORT:-8081}:8081"   # só para depuração local; não exponha na internet
 
@@ -284,6 +286,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "127.0.0.1:${PROFILE_SERVICE_PORT:-8082}:8082"   # só para depuração local; não exponha na internet
 
@@ -312,6 +315,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Limites antiabuso (opcionais)
       GRAPH_FOLLOW_RATE_PER_HOUR: ${GRAPH_FOLLOW_RATE_PER_HOUR:-60}
       GRAPH_MAX_FOLLOWING: ${GRAPH_MAX_FOLLOWING:-7500}
@@ -346,6 +350,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Imagens e GIFs no bucket `post-media` do RustFS. Credencial raiz por ora (D18).
       RUSTFS_ENDPOINT: http://rustfs:9000
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
@@ -383,6 +388,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Tempo real (SSE), retenção e limites (opcionais)
       NOTIFICATION_SSE_MAX_DURATION: ${NOTIFICATION_SSE_MAX_DURATION:-PT15M}
       NOTIFICATION_SSE_MAX_PER_USER: ${NOTIFICATION_SSE_MAX_PER_USER:-5}
@@ -446,7 +452,59 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  # ---------------------------------------------------------------- observabilidade (opcional)
+  # Logs de todos os containers -> Loki -> Grafana. Só sobe com o perfil `observability`:
+  #   docker compose --profile apps --profile observability up -d     (Grafana em http://localhost:3000)
+  # O Alloy lê os logs pelo socket do Docker (somente leitura) e envia ao Loki; o Loki só é acessível na rede interna.
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:${LOKI_TAG:-3.5.0}
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ./infra/observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/loki
+
+  alloy:
+    profiles: ["observability"]
+    image: grafana/alloy:${ALLOY_TAG:-v1.9.0}
+    restart: unless-stopped
+    depends_on:
+      - loki
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./infra/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:${GRAFANA_TAG:-12.0.0}
+    restart: unless-stopped
+    depends_on:
+      - loki
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-socialflux_dev}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"   # só no loopback; para expor, coloque atrás do gateway/VPN com autenticação
+
 volumes:
   postgres_data:
   rabbitmq_data:
   rustfs_data:
+  loki_data:
+  alloy_data:
+  grafana_data:
