@@ -21,6 +21,12 @@
 	# Nunca confiar em identidade vinda do cliente: estes cabeçalhos só podem ser definidos pelo forward_auth.
 	request_header -X-Account-Id
 
+	# Id de correlação da requisição: o gateway SEMPRE cria o id (ignora o que o cliente mandar) e o repassa a todos os serviços,
+	# inclusive à verificação de sessão (forward_auth). Os serviços o colocam em cada linha de log e nos eventos que publicam, e
+	# a resposta o devolve (`>` = definido por último, sem duplicar o que o serviço também devolve) para suporte e para o Loki.
+	request_header X-Correlation-Id {http.request.uuid}
+	header >X-Correlation-Id {http.request.uuid}
+
 	# Rotas entre serviços nunca saem pelo gateway. Precisa ser um `handle` (e vir primeiro): um `respond` solto perde para o
 	# `handle` genérico do frontend na ordem de diretivas do Caddy (verificado: /internal/* respondia pelo frontend, não 404).
 	@internal path /internal/*

@@ -144,6 +144,19 @@ O script pede a sua senha no prompt (não vai para o histórico nem para o disco
 `mock_seguido_NN` (você segue) pelo gateway, com senhas aleatórias descartadas. Rodar de novo falha nas contas que já existem.
 Opções: `-Quantidade 10`, `-Gateway http://localhost:8080`.
 
+## Logs no terminal e no Grafana (Loki)
+
+Cada linha de log dos serviços traz o **id de correlação** da ação que a gerou (`X-Correlation-Id`, criado pelo gateway e repassado entre serviços e nos eventos do RabbitMQ).
+
+- **Serviços no host (terminal):** texto legível, com o id entre colchetes. `LOG_LEVEL=DEBUG` no `.env` mostra também o que é de alto volume (curtidas, eventos ignorados...).
+- **Serviços em container:** o log sai em JSON no stdout (`docker compose logs -f post_service`).
+- **Grafana + Loki (opcional, só para containers):**
+  ```powershell
+  docker compose --profile apps --profile observability up -d
+  ```
+  Abra http://localhost:3000 (usuário/senha: `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` do `.env`) → dashboard **Social Flux — Logs**. Para seguir um fluxo inteiro por todos os serviços, copie o `correlationId` de uma linha (ou o cabeçalho `X-Correlation-Id` da resposta, no DevTools) e cole no filtro *Correlation id*; no *Explore*, cada `correlationId` já é um link clicável. O Alloy lê o socket do Docker (somente leitura); o Loki guarda 7 dias; nenhuma porta além do Grafana (loopback) é publicada.
+  Serviços rodando no host não passam pelo Alloy (ele só lê containers); para vê-los no Grafana, rode-os em container.
+
 ## Problemas comuns
 
 | Sintoma | Causa provável |

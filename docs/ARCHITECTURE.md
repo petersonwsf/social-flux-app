@@ -72,6 +72,11 @@ social_flux/
 | Arquivo | O que representa |
 | --- | --- |
 | `caddy/Caddyfile` | Gateway (mesma origem). Remove `X-Account-Id` vindo do cliente; bloqueia `/internal/*` (404); `/auth/*` e `/.well-known/jwks.json` → authentication_service; `/media/avatars/*` → profile_service (público); `/api/usuarios*` e `/api/img/usuarios/*` → profile_service após `forward_auth`; `/api/relacoes*` → social_graph_service após `forward_auth` (sem copiar `X-User-Id`: o serviço usa o `sub` do token); `/api/postagens*` e `/media/posts/*` → post_service após `forward_auth` (as imagens de postagem não são públicas: o cookie vira Bearer e o serviço confere a visibilidade);  `/api/notificacoes*` → notification_service após `forward_auth`, com `flush_interval -1` (o stream SSE não pode ser bufferizado nem comprimido); demais `/api/*` → 404 em JSON (o legado foi desligado); o resto → frontend. Converte o cookie de acesso em `Authorization: Bearer`. Os upstreams vêm de variáveis (`AUTH_UPSTREAM`, `PROFILE_UPSTREAM`, `GRAPH_UPSTREAM`, `POST_UPSTREAM`, `NOTIFICATION_UPSTREAM`, `FRONTEND_UPSTREAM`). |
+| `caddy/Caddyfile` (correlation id) | Além do roteamento acima, o gateway define `X-Correlation-Id` (`{http.request.uuid}`, sempre novo; ignora o do cliente) na requisição, inclusive no `forward_auth`, e o devolve na resposta |
+| `observability/loki/loki-config.yaml` | Loki em modo único (disco local, TSDB), retenção de 7 dias; só acessível na rede interna do compose |
+| `observability/alloy/config.alloy` | Alloy: lê os logs dos containers do projeto compose pelo socket do Docker (somente leitura), extrai `level` do JSON e envia ao Loki com os rótulos `service`, `container` e `level` (o `correlationId` fica na linha, nunca em rótulo) |
+| `observability/grafana/provisioning/` | Datasource Loki (com *derived field* que transforma cada `correlationId` num link para o fluxo inteiro) e o provedor de dashboards |
+| `observability/grafana/dashboards/socialflux-logs.json` | Dashboard *Social Flux — Logs*: erros e avisos, volume por serviço e o painel de logs filtrável por serviço, nível e correlation id |
 
 ## `<app>/.github/workflows/`
 
@@ -130,5 +135,6 @@ notification_service ──SSE (/api/notificacoes/stream)──► navegador (te
   o antigo id inteiro (`legacy_id`, `X-User-Id`, claim `legacy_uid`) foi removido junto com o backend legado.
 - **Sessão:** JWT RS256 de acesso (cookie `at`/`__Host-at`) + refresh token opaco rotativo (cookie `rt`/`__Secure-rt`, só em `/auth`).
   Os serviços validam o JWT pelo JWKS; a revogação imediata é checada pelo `forward_auth` no gateway.
+- **Logs e rastreabilidade:** o gateway cria o `X-Correlation-Id`; os serviços o põem no MDC (`correlationId`), gravam no envelope dos eventos que publicam e o retomam ao consumi-los (`libs/socialflux-events`, pacote `logging`). Em container os serviços escrevem JSON no stdout; o Alloy envia ao Loki e o Grafana (`docker compose --profile observability up -d`, http://localhost:3000) pesquisa por serviço, nível e `correlationId`. Em produção o Caddy do servidor que fica na frente do gateway não precisa de nada: o gateway interno cria o id.
 - **Eventos:** exchange topic `socialflux.events`, routing key = tipo do evento, outbox transacional no produtor, inbox
   idempotente no consumidor, fila de mensagens mortas `socialflux.events.dead` — tudo pela biblioteca `libs/socialflux-events`.

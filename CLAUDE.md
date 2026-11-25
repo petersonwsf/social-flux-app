@@ -12,7 +12,7 @@ over SSE) are all migrated; the legacy backend was shut down and removed from th
 ## Stack
 - **Frontend:** React 18 + TypeScript (strict) + Vite · **Bootstrap 5** (+ `data-bs-*` JS) · Formik + Yup · axios · react-router 6 · ionicons
 - **New services:** Spring Boot 4 · Java 21 · Spring Security · JPA + Flyway · PostgreSQL 17 · RabbitMQ (outbox/inbox) · JWT RS256
-- **Infra:** Docker Compose · Caddy 2 (gateway, same origin) · Mailpit (dev SMTP) · RustFS (S3-compatible media storage, private buckets)
+- **Infra:** Docker Compose · Caddy 2 (gateway, same origin) · Mailpit (dev SMTP) · RustFS (S3-compatible media storage, private buckets) · Loki + Alloy + Grafana (logs, opt-in compose profile `observability`)
 
 ## Structure (monorepo)
 | Folder | What it is | Port (host) |
@@ -25,7 +25,7 @@ over SSE) are all migrated; the legacy backend was shut down and removed from th
 | `notification_service/` | Notifications: generated only from events (`post.*`, `follow.*`, `profile.*`; no create route), grouped per post/day, 45-day retention; REST list/count/mark-seen and a real-time SSE stream (`/api/notificacoes/stream`, closes in ≤15 min and never renews the session); JWT resource server; consumes only (publishes nothing) | 8085 |
 | `libs/socialflux-events/` | Shared event library (transactional outbox, relay, idempotent inbox, RabbitMQ topology) used by every Spring service; auto-configured, `socialflux.events.*` properties | — |
 | `libs/socialflux-media/` | Shared media library (PNG/JPEG/WebP validation and re-encoding with EXIF orientation, GIF sanitizer, S3/RustFS storage, concurrency limit); auto-configured, `socialflux.media.*` properties | — |
-| `infra/` | `caddy/Caddyfile` (gateway routing) | 8080 (gateway) |
+| `infra/` | `caddy/Caddyfile` (gateway routing; creates the `X-Correlation-Id`), `observability/` (Loki, Alloy and Grafana config + provisioned dashboard) | 8080 (gateway), 3000 (Grafana) |
 | `scripts/dev/` | Scripts that run each backend on the host using the root `.env` (`.ps1` and `.sh`) | — |
 | `docs/` | Legacy analysis and migration plans (domain decisions D1–D12) and the local run guide | — |
 | `docker-compose.yml` / `.env.example` | Full dev environment and its variable names | — |
@@ -64,6 +64,7 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 - **Backends on host** (from the repo root, read `.env`): `scripts/dev/run-auth.ps1`, `run-profile.ps1`, `run-graph.ps1`, `run-post.ps1`, `run-notification.ps1` (or the `.sh` versions)
 - **Spring services:** from the root, `mvn -pl <service> -am test` (also builds the `libs/*` libraries; integration tests use embedded PostgreSQL, no Docker needed) · inside a service folder, `mvn test` / `mvn spring-boot:run` after `mvn -pl libs/socialflux-events,libs/socialflux-media install` from the root · the root `pom.xml` is only an aggregator
 - **Frontend** (`FrontEnd/`): `npm ci` · `npm run dev` · `npm run typecheck` · `npm run lint` · `npm run build` (no test runner)
+- **Logs in Grafana:** `docker compose --profile apps --profile observability up -d` → http://localhost:3000 (user/password `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` from `.env`; dashboard *Social Flux — Logs*). Follow one flow across services by searching its `correlationId`.
 - Dev mailbox: http://localhost:8025 · RabbitMQ panel: http://localhost:15672
 - Full guide and troubleshooting: `docs/rodando-localmente.md`
 
@@ -113,6 +114,18 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 6. **Ask before:** adding dependencies, changing a database schema (new migration or `schema.sql`), changing `docker-compose.yml` or the `Caddyfile`, changing authentication/session/token logic, or changing an event/API contract.
 7. Frontends must be **responsive and mobile-first**, using Bootstrap breakpoints (`d-lg-*`, `col-md-*`…); the authenticated layout uses a sidebar on desktop and header/footer bars on mobile.
 8. Always run the tests (`mvn test`) after a new implementation in a Spring service.
+9. **New code must log whenever it is useful to follow the process** (see *Logging and observability*): a new service method, handler, job, integration or failure path ships with its log lines, in the same commit.
+
+## Logging and observability
+- **Every new piece of code logs what is needed to follow the process in production.** A feature that changes state, consumes/publishes an event, runs a job, calls another system or handles a failure is not done without its logs. Do not add noise either: no log per iteration of a loop or per row read.
+- **SLF4J only:** `private static final Logger log = LoggerFactory.getLogger(X.class);` — never `System.out`, `printStackTrace()` or log files. Use `{}` placeholders, never string concatenation. Messages in pt-BR.
+- **Levels:** `INFO` = a process milestone or state change (entity created/removed, session started/revoked, event published/consumed, job finished with counts); `WARN` = anomaly the system tolerates (retry, degraded dependency, rejected suspicious attempt); `ERROR` = unexpected failure, logged **once**, where it is handled, with the exception; `DEBUG` = diagnostic detail and high-volume lines (off by default; `LOG_LEVEL=DEBUG` turns it on for `com.socialflux`).
+- **What goes in a log:** ids (UUIDs), event types, counts, durations, outcome. **Never** passwords, tokens, cookies, e-mail, phone, birth date, IP, request bodies or query strings (same rule as events: no personal data).
+- **Correlation id (traceability across services):** every request carries `X-Correlation-Id`. Caddy creates it; `CorrelationIdFilter` (`libs/socialflux-events`, auto-configured) puts it in the MDC as `correlationId` and logs one access line per request. Do not invent your own ids; instead:
+  - HTTP calls **between our services** use `CorrelationIdClientInterceptor` on the `RestClient`/`RestTemplate` (never on calls to third parties);
+  - events get the id automatically in `Outbox.add(...)`; consumers must use `inbox.once(event, ...)` (the overload that takes the `EventEnvelope`), not `inbox.once(event.id(), ...)`, so the flow continues and the consumption is logged;
+  - work that starts outside a request or an event (`@Scheduled` jobs, new threads/executors) opens its own scope: `try (CorrelationId.Scope ignored = CorrelationId.open(null)) { ... }`. The MDC does not cross threads.
+- **Pipeline:** containers write JSON to stdout (`LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash`, set in each Dockerfile) → Alloy → Loki → Grafana. Services never ship logs themselves. Loki labels stay low-cardinality (`service`, `container`, `level`): **never** turn an id into a label.
 
 ## Security
 - Never commit or expose secrets (JWT keys, DB/RabbitMQ passwords). Use the root `.env` (gitignored) and keep `.env.example` with variable names/placeholders only.
@@ -142,7 +155,8 @@ Format: `type(scope): descrição curta no imperativo` — scope = app or domain
 Examples: `feat(perfil): adiciona filtro de busca por nome` · `fix(auth): corrige renovação da sessão expirada`
 
 ## Definition of done
-- No `any`, no secrets, no leftover `console.log` / `System.out.println` / debug logs.
+- No `any`, no secrets, no leftover `console.log` / `System.out.println` / debug logs. (Backend `log.*` lines that follow *Logging and observability* are expected; stray debug output is not.)
+- New backend code has the logs it needs (levels, no personal data, correlation id preserved across HTTP/events/jobs).
 - Spring service tests passing.
 - `docs/ARCHITECTURE.md`, `FrontEnd/docs/COMPONENTS.md` and README updated where relevant.
 - Committed on a branch **in the service's own repository** (never in the parent) with a proper Conventional Commit message.
