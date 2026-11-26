@@ -18,4 +18,5 @@ echo "authentication_service -> $IDENTITY_DB_URL como '$IDENTITY_DB_USER'; perfi
 cd "$root/authentication_service"
 # Instala a biblioteca compartilhada de eventos (libs/socialflux-events) no repositório Maven local.
 mvn -q -f "$root/libs/socialflux-events/pom.xml" -DskipTests install
+mvn -q -f "$root/libs/socialflux-audit/pom.xml" -DskipTests install
 exec mvn spring-boot:run

@@ -1,4 +1,4 @@
-# Contexto de build da RAIZ (serviços Spring, que incluem libs/socialflux-events e libs/socialflux-media).
+# Contexto de build da RAIZ (serviços Spring, que incluem libs/socialflux-events, libs/socialflux-media e libs/socialflux-audit).
 # FrontEnd/ usa o próprio diretório como contexto e tem o seu .dockerignore.
 .git
 .github

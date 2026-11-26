@@ -22,3 +22,6 @@
 [submodule "libs/socialflux-media"]
 	path = libs/socialflux-media
 	url = https://github.com/petersonwsf/social-flux-lib-media.git
+[submodule "libs/socialflux-audit"]
+	path = libs/socialflux-audit
+	url = https://github.com/petersonwsf/social-flux-lib-audit.git
