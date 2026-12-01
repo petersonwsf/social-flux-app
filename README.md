@@ -10,9 +10,9 @@
 | `libs/socialflux-events/` | Biblioteca compartilhada de eventos (outbox, inbox, RabbitMQ) dos serviços Spring Boot |
 | `libs/socialflux-media/` | Biblioteca compartilhada de mídia (validação e re-codificação de imagens, GIFs, armazenamento S3/RustFS) |
 | `libs/socialflux-audit/` | Biblioteca compartilhada de auditoria (outbox local por serviço e envio em lote ao audit-service) |
-| `FrontEnd/` | SPA React + TypeScript (Vite) |
+| `frontend/` | SPA React + TypeScript (Vite) |
 | `infra/` | Caddy (gateway) de desenvolvimento |
-| `docs/` | Arquitetura geral (`ARCHITECTURE.md`), análise do backend e planos de migração. Cada app tem também o seu `docs/ARCHITECTURE.md` (e o FrontEnd, `docs/COMPONENTS.md`) |
+| `docs/` | Arquitetura geral (`ARCHITECTURE.md`), análise do backend e planos de migração. Cada app tem também o seu `docs/ARCHITECTURE.md` (e o frontend, `docs/COMPONENTS.md`) |
 | `docker-compose.yml` | Ambiente de desenvolvimento completo |
 
 ## Rodando

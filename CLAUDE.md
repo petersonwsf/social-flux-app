@@ -18,7 +18,7 @@ over SSE) are all migrated; the legacy backend was shut down and removed from th
 ## Structure (monorepo)
 | Folder | What it is | Port (host) |
 | --- | --- | --- |
-| `FrontEnd/` | SPA. Talks only to its own origin (`/auth`, `/api`, `/media`); Vite proxies to the gateway in dev | 5173 |
+| `frontend/` | SPA. Talks only to its own origin (`/auth`, `/api`, `/media`); Vite proxies to the gateway in dev | 5173 |
 | `authentication_service/` | Identity & access: register, login, sliding session (HttpOnly cookies), password reset, e-mail verification, JWKS, gateway `forward_auth` | 8081 |
 | `profile_service/` | User profile: profile data, search, avatar, privacy; JWT resource server; publishes `profile.*` events | 8082 |
 | `social_graph_service/` | Social graph: follow/unfollow, followers/following, follow requests for private accounts, user blocking (symmetric in effect); JWT resource server; consumes `profile.*`, publishes `follow.*` and `block.*` (consumed by `post_service`, `notification_service` and `profile_service`). In compose, the gateway (`/api/relacoes*`) and the frontend | 8083 |
@@ -39,7 +39,7 @@ for the cross-cutting pieces. **Read the app's `docs/` and `README.md` before wo
 ### How requests flow
 ```
 Browser ─► Caddy (same origin)
-            ├─ /                        → FrontEnd
+            ├─ /                        → frontend
             ├─ /auth/*, /.well-known    → authentication_service ─► PostgreSQL (db `identity`)
             ├─ /api/usuarios*, /api/img/usuarios/*, /media/avatars/*
             │                           → forward_auth (revocation) → profile_service ─► PostgreSQL (db `profile`) + RustFS (bucket `avatars`)
@@ -66,7 +66,7 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 - **Stop:** `docker compose down` (never with `-v` without asking)
 - **Backends on host** (from the repo root, read `.env`): `scripts/dev/run-auth.ps1`, `run-profile.ps1`, `run-graph.ps1`, `run-post.ps1`, `run-notification.ps1` (or the `.sh` versions)
 - **Spring services:** from the root, `mvn -pl <service> -am test` (also builds the `libs/*` libraries; integration tests use embedded PostgreSQL, no Docker needed) · inside a service folder, `mvn test` / `mvn spring-boot:run` after `mvn -pl libs/socialflux-events,libs/socialflux-media install` from the root · the root `pom.xml` is only an aggregator
-- **Frontend** (`FrontEnd/`): `npm ci` · `npm run dev` · `npm run typecheck` · `npm run lint` · `npm run build` (no test runner)
+- **Frontend** (`frontend/`): `npm ci` · `npm run dev` · `npm run typecheck` · `npm run lint` · `npm run build` (no test runner)
 - **Logs in Grafana:** `docker compose --profile apps --profile observability up -d` → http://localhost:3000 (user/password `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` from `.env`; dashboard *Social Flux — Logs*). Follow one flow across services by searching its `correlationId`.
 - Dev mailbox: http://localhost:8025 · RabbitMQ panel: http://localhost:15672
 - Full guide and troubleshooting: `docs/rodando-localmente.md`
@@ -81,14 +81,14 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 ## Language — IMPORTANT
 - **Comments, UI text, log/error messages, API response messages (`mensagem`), docs and commit messages: pt-BR.**
 - **Identifiers follow each app's existing style:**
-  - `FrontEnd/`: names in Portuguese (e.g. `listarPostagens`, `FormCriarPostagem`, `usePerfil`, `RelacaoService`).
+  - `frontend/`: names in Portuguese (e.g. `listarPostagens`, `FormCriarPostagem`, `usePerfil`, `RelacaoService`).
   - `authentication_service/` and `profile_service/`: class/method/variable names in English (e.g. `AccountService`, `ProfileRules`), with Portuguese comments and messages.
 - JSON field names of the public API keep the contract the frontend already uses (Portuguese/snake_case: `foto_perfil`, `data_nascimento`, `{ mensagem, sucesso, codigo }`).
 - Language keywords, library APIs and established technical terms stay in English. This file is in English.
 
 ## Code conventions
 - **Frontend:** strict TypeScript; **no `any`** (use `unknown` + narrowing). API calls only in `src/services/` through the shared axios instance (`src/lib/api.ts`); data/state logic in hooks (`src/hooks/`); API models in `src/types/api.ts`. Use Bootstrap classes and the tokens in `src/styles/theme.css`; register new icons in `src/lib/icons.ts`.
-- Components should stay under ~300 lines; split into smaller components or extract hooks when they grow. Prefer reusing the components listed in `FrontEnd/docs/COMPONENTS.md`.
+- Components should stay under ~300 lines; split into smaller components or extract hooks when they grow. Prefer reusing the components listed in `frontend/docs/COMPONENTS.md`.
 - **Spring services:** layers `web` (controllers, DTOs, errors) → `service` (rules) → `domain` (entities, repositories); config in typed `@ConfigurationProperties` records fed by env vars; errors via `ApiException` + `GlobalExceptionHandler` with the body `{ mensagem, sucesso: false, codigo }`; inject a `Clock` instead of calling `Instant.now()`.
 - Small, single-purpose functions; early returns over deep nesting.
 - **Validate all input on the backend**, even if the frontend already validates it.
@@ -108,12 +108,12 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 1. **Before working in an app, read its `README.md` and the markdown files in its `docs/`.** Do not start changing anything before reading them.
 2. **Keep the docs in sync, in the same commit as the change:**
    - New/moved/removed file or directory → update that app's `docs/ARCHITECTURE.md` (short description).
-   - New/changed reusable component in the frontend → update `FrontEnd/docs/COMPONENTS.md` (path, purpose, main props).
+   - New/changed reusable component in the frontend → update `frontend/docs/COMPONENTS.md` (path, purpose, main props).
    - New/changed route, event, env var or table → update the app's `README.md` (and `.env.example` / root `README.md` when it is cross-cutting).
    - Gateway, compose, scripts or cross-cutting change → update the root `docs/ARCHITECTURE.md`.
 3. **Commit after each small, completed task** — one logical change per commit.
 4. **Never commit or push to `main`.** Work on a branch (`feat/...`, `fix/...`, `docs/...`) and open a PR.
-5. **Commit each change in the repository of the service it belongs to, never in the parent.** Every service (`FrontEnd/`, `authentication_service/`, `profile_service/`, `social_graph_service/`, `post_service/`, `notification_service/`, `libs/*`) has its own GitHub repository (`petersonwsf/social-flux-<service>`) with its own CI/CD. The local `social_flux` folder is only a workspace: its `origin` (`social-flux`) has no pipelines and must not receive commits, pushes or PRs for service changes. Clone the service's repository into a scratch folder, apply the change there (keeping that repository's line endings), push the branch and open the PR **only there**. Root-level files (`docker-compose.yml`, `.env.example`, `docs/`, `scripts/`, this file) belong to `social-flux-app`. Merging into a service's `main` triggers its CD (deploy to the VPS), so merge only after its CI is green.
+5. **Commit each change in the repository of the service it belongs to, never in the parent.** Every service (`frontend/`, `authentication_service/`, `profile_service/`, `social_graph_service/`, `post_service/`, `notification_service/`, `libs/*`) has its own GitHub repository (`petersonwsf/social-flux-<service>`) with its own CI/CD. The local `social_flux` folder is only a workspace: its `origin` (`social-flux`) has no pipelines and must not receive commits, pushes or PRs for service changes. Clone the service's repository into a scratch folder, apply the change there (keeping that repository's line endings), push the branch and open the PR **only there**. Root-level files (`docker-compose.yml`, `.env.example`, `docs/`, `scripts/`, this file) belong to `social-flux-app`. Merging into a service's `main` triggers its CD (deploy to the VPS), so merge only after its CI is green.
 6. **Ask before:** adding dependencies, changing a database schema (new migration or `schema.sql`), changing `docker-compose.yml` or the `Caddyfile`, changing authentication/session/token logic, or changing an event/API contract.
 7. Frontends must be **responsive and mobile-first**, using Bootstrap breakpoints (`d-lg-*`, `col-md-*`…); the authenticated layout uses a sidebar on desktop and header/footer bars on mobile.
 8. Always run the tests (`mvn test`) after a new implementation in a Spring service.
@@ -168,5 +168,5 @@ Examples: `feat(perfil): adiciona filtro de busca por nome` · `fix(auth): corri
 - No `any`, no secrets, no leftover `console.log` / `System.out.println` / debug logs. (Backend `log.*` lines that follow *Logging and observability* are expected; stray debug output is not.)
 - New backend code has the logs it needs (levels, no personal data, correlation id preserved across HTTP/events/jobs).
 - Spring service tests passing.
-- `docs/ARCHITECTURE.md`, `FrontEnd/docs/COMPONENTS.md` and README updated where relevant.
+- `docs/ARCHITECTURE.md`, `frontend/docs/COMPONENTS.md` and README updated where relevant.
 - Committed on a branch **in the service's own repository** (never in the parent) with a proper Conventional Commit message.

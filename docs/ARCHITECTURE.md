@@ -12,7 +12,7 @@ serviços Spring Boot com banco próprio, ligados por eventos no RabbitMQ e expo
 | Notificações (geradas por eventos, com tempo real por SSE) | `notification_service/` (**no compose, no gateway (`/api/notificacoes*`) e no frontend, com tempo real por SSE**) |
 
 Cada aplicação tem o seu próprio `docs/ARCHITECTURE.md`:
-[`FrontEnd`](../FrontEnd/docs/ARCHITECTURE.md) · [`authentication_service`](../authentication_service/docs/ARCHITECTURE.md) ·
+[`frontend`](../frontend/docs/ARCHITECTURE.md) · [`authentication_service`](../authentication_service/docs/ARCHITECTURE.md) ·
 [`profile_service`](../profile_service/docs/ARCHITECTURE.md) · [`social_graph_service`](../social_graph_service/docs/ARCHITECTURE.md) · [`post_service`](../post_service/docs/ARCHITECTURE.md) · [`notification_service`](../notification_service/docs/ARCHITECTURE.md) · [`libs/socialflux-media`](../libs/socialflux-media/docs/ARCHITECTURE.md) · [`BackEnd`](../BackEnd/docs/ARCHITECTURE.md).
 Este arquivo descreve só o que é da raiz e transversal.
 
@@ -24,7 +24,7 @@ social_flux/
 ├── README.md                     visão geral, como rodar e como as peças se falam
 ├── .env.example                  nomes das variáveis do ambiente (copiar para .env, que não é versionado)
 ├── .gitignore                    ignora .env, *.pem, node_modules, target/ e arquivos de IDE
-├── .dockerignore                 contexto de build da raiz (auth e profile): exclui .git, target, node_modules, segredos e FrontEnd
+├── .dockerignore                 contexto de build da raiz (auth e profile): exclui .git, target, node_modules, segredos e frontend
 ├── pom.xml                       agregador Maven (só lista módulos): libs/socialflux-events, libs/socialflux-media, libs/socialflux-audit, authentication_service, profile_service, social_graph_service, post_service, notification_service
 ├── docker-compose.yml            ambiente de desenvolvimento completo (perfis `host` e `apps`)
 ├── docs/                         documentação transversal (este diretório)
@@ -35,7 +35,7 @@ social_flux/
 ├── libs/socialflux-events/       biblioteca compartilhada de eventos (outbox, relay, inbox, RabbitMQ) usada pelos serviços Spring
 ├── libs/socialflux-media/        biblioteca compartilhada de mídia (imagens PNG/JPEG/WebP com orientação EXIF, GIFs, armazenamento S3/RustFS)
 ├── libs/socialflux-audit/        biblioteca compartilhada de auditoria (outbox local `audit_outbox` e relay para o audit-service)
-├── FrontEnd/                     SPA React + TypeScript (Vite)
+├── frontend/                     SPA React + TypeScript (Vite)
 ├── authentication_service/       serviço de identidade (Spring Boot + PostgreSQL)
 ├── profile_service/              serviço de perfil (Spring Boot + PostgreSQL)
 ├── social_graph_service/         serviço do grafo social: seguir, seguidores, solicitações (Spring Boot + PostgreSQL)
@@ -85,7 +85,7 @@ social_flux/
 
 ## `<app>/.github/workflows/`
 
-Cada aplicação (os 5 serviços Spring e o `FrontEnd/`) guarda o seu próprio CI e CD em `<app>/.github/workflows/ci.yml` e `cd.yml`, independentes entre si (sem workflow compartilhado). Atenção: o GitHub só executa workflows de `.github/workflows/` na **raiz do repositório**; estes arquivos funcionam quando a pasta da aplicação é a raiz de um repositório (ou são copiados/ligados à raiz).
+Cada aplicação (os 5 serviços Spring e o `frontend/`) guarda o seu próprio CI e CD em `<app>/.github/workflows/ci.yml` e `cd.yml`, independentes entre si (sem workflow compartilhado). Atenção: o GitHub só executa workflows de `.github/workflows/` na **raiz do repositório**; estes arquivos funcionam quando a pasta da aplicação é a raiz de um repositório (ou são copiados/ligados à raiz).
 
 | Arquivo | O que faz |
 | --- | --- |
@@ -110,7 +110,7 @@ A publicação no GHCR usa o `GITHUB_TOKEN` (sem secret). Secrets usados pelo CD
 
 ```
 Navegador ─► Caddy :8080 (mesma origem)
-              ├─ /                          FrontEnd (nginx :8080 no container / Vite :5173 no host)
+              ├─ /                          frontend (nginx :8080 no container / Vite :5173 no host)
               ├─ /auth/*, /.well-known      authentication_service :8081 ─► PostgreSQL (banco identity)
               ├─ /api/usuarios*, /api/img/usuarios/*, /media/avatars/*
               │                             profile_service :8082 ─► PostgreSQL (banco profile) + RustFS (bucket avatars)
@@ -168,7 +168,7 @@ Resumo de onde cada peça mora (detalhes no [plano](plano-dominio-bloqueio-usuar
 | `post_service` | Fila `post-service.block-events`, tabelas `block_edge`/`block_removed` (`V5`); a regra de visibilidade (D6) exige que não haja bloqueio entre o leitor e o autor (postagem, feed, respostas, ancestrais, curtir, responder, mídia); lista do autor responde 404 |
 | `notification_service` | Fila `notification-service.block-events` (`V2`); apaga as notificações entre os dois, nos dois sentidos, e suprime as novas enquanto o bloqueio vale |
 | `profile_service` | Fila `profile-service.block-events` (`V4`); `GET /api/usuarios` e a busca respondem como se o outro não existisse (rotas internas e avatares ficam de fora) |
-| `FrontEnd` | Menu "⋯" no perfil e na postagem para bloquear; Configurações > Privacidade > Usuários bloqueados, com "Desbloquear" |
+| `frontend` | Menu "⋯" no perfil e na postagem para bloquear; Configurações > Privacidade > Usuários bloqueados, com "Desbloquear" |
 
 Variáveis novas do grafo: `GRAPH_MAX_BLOCKS` (500) e `GRAPH_BLOCK_RATE_PER_HOUR` (60), ambas opcionais (ver `.env.example`). Não há mudança no `Caddyfile`
 (`/api/relacoes*` já cobre as rotas) nem no `docker-compose.yml`.

@@ -97,7 +97,7 @@ Evento publicado sem fila ligada a `block.#` é **descartado**; por isso os cons
 
 1. `post_service`, `notification_service` e `profile_service` (qualquer ordem entre eles): ignoram o que ainda não existe, então não quebram nada.
 2. `social_graph_service` (só depois dos três): passa a publicar `block.*`. O merge na `main` dispara o CD (deploy na VPS).
-3. `FrontEnd`: sem as rotas do grafo, o menu apareceria e bloquear devolveria erro.
+3. `frontend`: sem as rotas do grafo, o menu apareceria e bloquear devolveria erro.
 4. Esta raiz (documentação) pode ir a qualquer momento; ao atualizar os submódulos depois dos merges, o ponteiro de cada serviço aponta para o novo `main`.
 
 ## 9. Pull requests

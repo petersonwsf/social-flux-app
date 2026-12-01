@@ -415,7 +415,7 @@ Filas: `social-graph.profile-events` (`profile.#`) e `social-graph.legacy-projec
 | `.env.example`, `README.md`, `docs/ARCHITECTURE.md` da raiz, `CLAUDE.md` (tabela de estrutura) | variáveis `GRAPH_*`, porta, diagrama | — |
 | `BackEnd/` | remover código/rotas de relação (§7.1); `docs/ARCHITECTURE.md` do legado | — |
 | `authentication_service/` | só se D9 = emissão de token para outros serviços | **sim** (lógica de token) |
-| `FrontEnd/` | `services/relacaoService.ts` (novo contrato), `types/api.ts` (`EstadoRelacao`, `Pagina<T>`, `ContagensRelacao`), `useRelacao` (estado + contagens; listas carregadas ao abrir o modal, com “carregar mais”), `useRelacoesPendentes` (por usuário, não por `relacao.id`), `useRelacoesEmComum`, `ActionsProfile`/`Perfil.tsx` (usar `estado`), `ModalListUsers` (paginação), `docs/COMPONENTS.md` | contrato de API: **sim** (D3) |
+| `frontend/` | `services/relacaoService.ts` (novo contrato), `types/api.ts` (`EstadoRelacao`, `Pagina<T>`, `ContagensRelacao`), `useRelacao` (estado + contagens; listas carregadas ao abrir o modal, com “carregar mais”), `useRelacoesPendentes` (por usuário, não por `relacao.id`), `useRelacoesEmComum`, `ActionsProfile`/`Perfil.tsx` (usar `estado`), `ModalListUsers` (paginação), `docs/COMPONENTS.md` | contrato de API: **sim** (D3) |
 
 Configuração do serviço (variáveis): `GRAPH_DB_URL/NAME/USER/PASSWORD` (reutilizam `IDENTITY_DB_*` se ausentes, como o
 profile), `AUTH_JWKS_URI`, `JWT_ISSUER`, `JWT_AUDIENCE`, `GRAPH_SERVICE_AUDIENCE`, `RABBITMQ_*`, `EVENTS_EXCHANGE`,
