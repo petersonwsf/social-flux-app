@@ -6,7 +6,7 @@
 | `profile_service/` | **Novo** serviço de perfil (Spring Boot, PostgreSQL próprio, busca, foto de perfil, eventos via RabbitMQ) |
 | `post_service/` | **Novo** serviço de postagens (postagens, respostas, curtidas, imagens e GIFs; PostgreSQL próprio, mídia no RustFS, eventos `post.*`) |
 | `notification_service/` | **Novo** serviço de notificações (geradas pelos eventos `post.*`, `follow.*` e `profile.*`, agrupadas; tempo real por SSE; PostgreSQL próprio; no compose e no gateway em `/api/notificacoes*`) |
-| `social_graph_service/` | **Novo** serviço do grafo social (seguir, seguidores, solicitações; PostgreSQL próprio; no compose, no gateway em `/api/relacoes*` e no frontend) |
+| `social_graph_service/` | **Novo** serviço do grafo social (seguir, seguidores, solicitações e bloqueio de usuários; PostgreSQL próprio; no compose, no gateway em `/api/relacoes*` e no frontend) |
 | `libs/socialflux-events/` | Biblioteca compartilhada de eventos (outbox, inbox, RabbitMQ) dos serviços Spring Boot |
 | `libs/socialflux-media/` | Biblioteca compartilhada de mídia (validação e re-codificação de imagens, GIFs, armazenamento S3/RustFS) |
 | `libs/socialflux-audit/` | Biblioteca compartilhada de auditoria (outbox local por serviço e envio em lote ao audit-service) |
@@ -55,6 +55,7 @@ authentication_service ──account.registered|deleted.v1──► RabbitMQ ─
 profile_service ──profile.created|updated|privacy-changed|deleted.v1──► RabbitMQ
                                                                      └──► social_graph_service (cópia local dos perfis)
 social_graph_service ──follow.*.v1──► RabbitMQ ──► post_service (cópia das arestas aceitas)
+social_graph_service ──block.*.v1──► RabbitMQ ──► post_service, notification_service e profile_service (cópia local dos bloqueios)
 post_service ──post.*.v1──► RabbitMQ ──► notification_service (curtidas e respostas)
 social_graph_service ──follow.*.v1──► notification_service (novos seguidores e solicitações)
 notification_service ──SSE──► navegador (tempo real)

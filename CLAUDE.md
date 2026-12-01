@@ -21,7 +21,7 @@ over SSE) are all migrated; the legacy backend was shut down and removed from th
 | `FrontEnd/` | SPA. Talks only to its own origin (`/auth`, `/api`, `/media`); Vite proxies to the gateway in dev | 5173 |
 | `authentication_service/` | Identity & access: register, login, sliding session (HttpOnly cookies), password reset, e-mail verification, JWKS, gateway `forward_auth` | 8081 |
 | `profile_service/` | User profile: profile data, search, avatar, privacy; JWT resource server; publishes `profile.*` events | 8082 |
-| `social_graph_service/` | Social graph: follow/unfollow, followers/following, follow requests for private accounts; JWT resource server; consumes `profile.*`, publishes `follow.*` (consumed by `post_service`). In compose, the gateway (`/api/relacoes*`) and the frontend | 8083 |
+| `social_graph_service/` | Social graph: follow/unfollow, followers/following, follow requests for private accounts, user blocking (symmetric in effect); JWT resource server; consumes `profile.*`, publishes `follow.*` and `block.*` (consumed by `post_service`, `notification_service` and `profile_service`). In compose, the gateway (`/api/relacoes*`) and the frontend | 8083 |
 | `post_service/` | Posts: posts, replies (posts with a parent), likes and post media (images and GIFs in RustFS); JWT resource server; keeps local copies of `profile.*` (authors) and `follow.*` (accepted edges) to enforce private-account visibility server-side; publishes `post.*`; cursor-paginated feed with embedded counters | 8084 |
 | `notification_service/` | Notifications: generated only from events (`post.*`, `follow.*`, `profile.*`; no create route), grouped per post/day, 45-day retention; REST list/count/mark-seen and a real-time SSE stream (`/api/notificacoes/stream`, closes in ≤15 min and never renews the session); JWT resource server; consumes only (publishes nothing) | 8085 |
 | `libs/socialflux-events/` | Shared event library (transactional outbox, relay, idempotent inbox, RabbitMQ topology) used by every Spring service; auto-configured, `socialflux.events.*` properties | — |
@@ -53,6 +53,7 @@ auth ──PUT /internal/profiles/{uuid} (service token)──► profile       
 auth ──account.registered|deleted.v1──► RabbitMQ ──► profile
 profile ──profile.created|updated|privacy-changed|deleted.v1──► RabbitMQ ──► the graph's, posts' and notifications' local copies
 graph ──follow.*.v1──► RabbitMQ ──► the posts service's local edge copy and notifications (followers, requests)
+graph ──block.*.v1──► RabbitMQ ──► posts, notifications and profile (local `block_edge` copy: hide content/profile/search, purge notifications)
 posts ──post.created|deleted|liked|unliked.v1──► RabbitMQ ──► notifications (likes, replies)
 notifications ──SSE──► browser (one stream per browser: leader tab via Web Locks + BroadcastChannel)
 ```

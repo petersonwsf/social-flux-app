@@ -7,7 +7,7 @@ serviços Spring Boot com banco próprio, ligados por eventos no RabbitMQ e expo
 | --- | --- |
 | Identidade e acesso (conta, senha, sessão, e-mail) | `authentication_service/` |
 | Perfil (username, nome, bio, foto, privacidade, busca) | `profile_service/` |
-| Relações (seguir, solicitações) | `social_graph_service/` (no compose, no gateway (`/api/relacoes*`) e no frontend) |
+| Relações (seguir, solicitações, **bloqueio de usuários**) | `social_graph_service/` (no compose, no gateway (`/api/relacoes*`) e no frontend); o bloqueio também é aplicado por `post_service`, `notification_service` e `profile_service` (ver [Bloqueio](#bloqueio-de-usuários)) |
 | Postagens/comentários, curtidas, imagens e GIFs de postagem | `post_service/` (**no compose, no gateway (`/api/postagens*`, `/media/posts/*`) e no frontend**) |
 | Notificações (geradas por eventos, com tempo real por SSE) | `notification_service/` (**no compose, no gateway (`/api/notificacoes*`) e no frontend, com tempo real por SSE**) |
 
@@ -50,7 +50,7 @@ social_flux/
 | `pom.xml` | Agregador Maven: `mvn -pl <serviço> -am test` na raiz testa um serviço compilando as bibliotecas (`libs/socialflux-events`, `libs/socialflux-media`, `libs/socialflux-audit`) junto; `mvn test` testa tudo. Não é parent de ninguém |
 | `.dockerignore` | Usado pelos builds dos serviços Spring, que têm a raiz como contexto para copiar `libs/socialflux-events`, `libs/socialflux-media` e `libs/socialflux-audit` |
 | `docker-compose.yml` | Os serviços auditados (`authentication_service`, `profile_service`, `social_graph_service`, `post_service`) recebem `AUDIT_ENABLED`/`AUDIT_URL`/`AUDIT_API_KEY` e entram na rede externa `audit-net` (a do audit-service; crie com `docker network create audit-net` antes de subir `--profile apps`). Define `postgres` (uma instância, um banco por serviço), `profile_db_init`, `graph_db_init`, `post_db_init` e `notification_db_init` (criam os bancos `profile`, `social_graph`, `post` e `notification`), `rabbitmq`, `mailpit`, `rustfs` (armazenamento de mídia compatível com S3, buckets privados, API só no loopback do host, console desligado) e `rustfs_init` (cria os buckets `post-media` e `avatars`), as aplicações (perfil `apps`; `profile_service` e `post_service` esperam o `rustfs_init`), `gateway` (perfil `apps`) e `gateway_host` (perfil `host`, aponta para as apps rodando no host). Volumes nomeados: `postgres_data`, `rabbitmq_data`, `rustfs_data` (avatares e imagens de postagem ficam nos buckets `avatars` e `post-media` do RustFS) |
-| `.env.example` | `AUDIT_ENABLED`, `AUDIT_URL` e `AUDIT_API_KEY` (auditoria central, só os nomes), senhas dos bancos (inclui `GRAPH_DB_NAME`, os limites `GRAPH_*` do grafo e `NOTIFICATION_DB_NAME` e `NOTIFICATION_*` de Notificações), do RabbitMQ e do RustFS (`RUSTFS_ACCESS_KEY` só com `A-Z` e `0-9`), chave JWT RS256, TTLs da sessão, nomes dos cookies, URLs públicas e remetente de e-mail. Só nomes/valores de exemplo |
+| `.env.example` | `AUDIT_ENABLED`, `AUDIT_URL` e `AUDIT_API_KEY` (auditoria central, só os nomes), senhas dos bancos (inclui `GRAPH_DB_NAME`, os limites `GRAPH_*` do grafo (seguir, solicitações e bloqueios) e `NOTIFICATION_DB_NAME` e `NOTIFICATION_*` de Notificações), do RabbitMQ e do RustFS (`RUSTFS_ACCESS_KEY` só com `A-Z` e `0-9`), chave JWT RS256, TTLs da sessão, nomes dos cookies, URLs públicas e remetente de e-mail. Só nomes/valores de exemplo |
 | `README.md` | Ponto de entrada: tabela das pastas, comandos para subir o ambiente e o diagrama de comunicação |
 | `CLAUDE.md` | Contexto, stack, comandos e regras de trabalho para o Claude Code |
 
@@ -64,6 +64,7 @@ social_flux/
 | `plano-dominio-identidade-servico-proprio.md` | Plano (implementado) do domínio de identidade: serviço próprio com JWT RS256 em cookies |
 | `plano-dominio-perfil-servico-proprio.md` | Plano (implementado) do domínio de perfil e da comunicação entre serviços — decisões D1–D12 |
 | `plano-dominio-relacoes-grafo-social.md` | Plano do domínio Relações: `social_graph_service`, análise SQL × NoSQL, seguir/solicitações — decisões D1–D14 (implementado: serviço, compose, gateway e frontend) |
+| `plano-dominio-bloqueio-usuarios.md` | Plano e registro (decisões D1–D10) do **bloqueio de usuários**: dono no `social_graph_service`, eventos `block.*`, cópia local em posts, notificações e perfil, e a interface; contrato dos eventos, ordem de deploy e limites conhecidos |
 | `plano-dominio-postagens-servico-proprio.md` | Plano (**decisões D1–D18 fechadas, guia no §16; implementado: biblioteca de mídia, perfil no RustFS, `post_service`, compose/gateway e frontend — estado em §16.1**) do domínio Postagens: `post_service` (postagens, respostas, curtidas e mídia: imagens e GIFs no RustFS), biblioteca de mídia compartilhada, feed por cópia local de relações, privacidade imposta no servidor — decisões D1–D18 |
 | `plano-dominio-notificacoes-servico-proprio.md` | Plano (**decisões D1–D16 fechadas; implementado: `notification_service`, compose, gateway, frontend e desligamento do legado — remoção do id inteiro pendente**) do domínio Notificações: notificações geradas por eventos, agrupadas, tempo real por SSE (sessão, revogação, aba líder), retenção, desligamento do legado |
 | `plano-dominio-identidade-spring-auth0.md` | Plano **substituído** (Auth0 descartado); mantido só como registro da alternativa avaliada |
@@ -126,6 +127,8 @@ profile_service ──profile.created|updated|privacy-changed|deleted.v1──�
                                                                      └──► post_service (cópia local dos autores)
 social_graph_service ──follow.created|removed|requested|request-cancelled|request-rejected.v1──► RabbitMQ
                                                                                                          └──► post_service (cópia das arestas aceitas)
+social_graph_service ──block.created|removed.v1──► RabbitMQ ──► post_service (esconde o conteúdo), notification_service (apaga e suprime)
+                                                          └──► profile_service (esconde o perfil e a busca)   — cópia local `block_edge` em cada um
 post_service ──post.created|deleted|liked|unliked.v1──► RabbitMQ ──► notification_service (curtidas e respostas)
 social_graph_service ──follow.*.v1──► RabbitMQ ──► notification_service (novos seguidores e solicitações)
 profile_service ──profile.*.v1──► RabbitMQ ──► notification_service (cópia local de quem age)
@@ -137,6 +140,7 @@ notification_service ──SSE (/api/notificacoes/stream)──► navegador (te
 - **Sessão:** JWT RS256 de acesso (cookie `at`/`__Host-at`) + refresh token opaco rotativo (cookie `rt`/`__Secure-rt`, só em `/auth`).
   Os serviços validam o JWT pelo JWKS; a revogação imediata é checada pelo `forward_auth` no gateway.
 - **Logs e rastreabilidade:** o gateway cria o `X-Correlation-Id`; os serviços o põem no MDC (`correlationId`), gravam no envelope dos eventos que publicam e o retomam ao consumi-los (`libs/socialflux-events`, pacote `logging`). Em container os serviços escrevem JSON no stdout; o Alloy envia ao Loki e o Grafana (`docker compose --profile observability up -d`, http://localhost:3000) pesquisa por serviço, nível e `correlationId`. Em produção o Caddy do servidor que fica na frente do gateway não precisa de nada: o gateway interno cria o id.
+- **Bloqueio de usuários:** `social_graph_service` é o dono (tabela `block`; `PUT`/`DELETE /api/relacoes/bloqueios/{usuario}` e `GET /api/relacoes/bloqueios`). O efeito é **simétrico**: com bloqueio em qualquer sentido, nenhum dos dois vê o perfil, a busca, as postagens, a mídia nem as notificações do outro, tudo com o mesmo 404 de "não existe" (só quem bloqueou enxerga o bloqueio, na lista de bloqueados, e só ele desbloqueia). Ao bloquear, o grafo desfaz, na mesma transação, os vínculos e as solicitações entre os dois e publica `follow.removed.v1` (`reason = BLOCKED`), `follow.request-cancelled|rejected.v1` e `block.created.v1`. Cada consumidor guarda uma cópia local (`block_edge`) e, como as filas são independentes, aplica o bloqueio na leitura (não depende da ordem dos eventos). Contrato, decisões e limites: [`plano-dominio-bloqueio-usuarios.md`](plano-dominio-bloqueio-usuarios.md).
 - **Auditoria central:** `authentication_service`, `profile_service`, `social_graph_service` e `post_service` registram eventos de
   auditoria (quem fez o quê, em quê, quando, de onde, com que resultado) pela biblioteca `libs/socialflux-audit`: o
   `AuditRecorder` grava na outbox local `audit_outbox` (na transação da ação, ou em transação própria para falhas e negações) e um
@@ -146,7 +150,22 @@ notification_service ──SSE (/api/notificacoes/stream)──► navegador (te
   Só ids (UUID), nomes de campos e categorias: nunca e-mail, senha, token, telefone, data de nascimento nem texto de postagem.
   O gerenciador do portfólio apenas lê. Ações: auth (`REGISTER`, `LOGIN_SUCCESS`, `LOGIN_FAILURE`, `PASSWORD_*`, `EMAIL_VERIFIED`,
   `ACCOUNT_DELETED`, `LOGOUT`, `SESSION_REVOKED`, `REFRESH_REUSE`), profile (`PROFILE_UPDATED`, `PROFILE_PRIVACY_CHANGED`,
-  `AVATAR_CHANGED`), graph (`FOLLOW_REQUEST_APPROVED`, `FOLLOW_REQUEST_REJECTED`, `FOLLOWER_REMOVED`) e post (`POST_DELETED`,
+  `AVATAR_CHANGED`), graph (`FOLLOW_REQUEST_APPROVED`, `FOLLOW_REQUEST_REJECTED`, `FOLLOWER_REMOVED`, `USER_BLOCKED`, `USER_UNBLOCKED`) e post (`POST_DELETED`,
   `REPLY_DELETED`, `CONTENT_REFUSED`).
 - **Eventos:** exchange topic `socialflux.events`, routing key = tipo do evento, outbox transacional no produtor, inbox
   idempotente no consumidor, fila de mensagens mortas `socialflux.events.dead` — tudo pela biblioteca `libs/socialflux-events`.
+
+## Bloqueio de usuários
+
+Resumo de onde cada peça mora (detalhes no [plano](plano-dominio-bloqueio-usuarios.md)):
+
+| Peça | O que faz |
+| --- | --- |
+| `social_graph_service` | Fonte da verdade (`block`, migração `V4`); rotas de bloquear/desbloquear/listar; desfaz vínculos e solicitações; 404 uniforme nas rotas do grafo; esconde bloqueados nas listas de terceiros; publica `block.created.v1` e `block.removed.v1` |
+| `post_service` | Fila `post-service.block-events`, tabelas `block_edge`/`block_removed` (`V5`); a regra de visibilidade (D6) exige que não haja bloqueio entre o leitor e o autor (postagem, feed, respostas, ancestrais, curtir, responder, mídia); lista do autor responde 404 |
+| `notification_service` | Fila `notification-service.block-events` (`V2`); apaga as notificações entre os dois, nos dois sentidos, e suprime as novas enquanto o bloqueio vale |
+| `profile_service` | Fila `profile-service.block-events` (`V4`); `GET /api/usuarios` e a busca respondem como se o outro não existisse (rotas internas e avatares ficam de fora) |
+| `FrontEnd` | Menu "⋯" no perfil e na postagem para bloquear; Configurações > Privacidade > Usuários bloqueados, com "Desbloquear" |
+
+Variáveis novas do grafo: `GRAPH_MAX_BLOCKS` (500) e `GRAPH_BLOCK_RATE_PER_HOUR` (60), ambas opcionais (ver `.env.example`). Não há mudança no `Caddyfile`
+(`/api/relacoes*` já cobre as rotas) nem no `docker-compose.yml`.
