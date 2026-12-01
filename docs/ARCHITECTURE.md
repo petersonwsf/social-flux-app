@@ -29,7 +29,8 @@ social_flux/
 ├── docker-compose.yml            ambiente de desenvolvimento completo (perfis `host` e `apps`)
 ├── docs/                         documentação transversal (este diretório)
 ├── infra/                        configuração de infraestrutura compartilhada
-│   └── caddy/Caddyfile
+│   ├── caddy/Caddyfile
+│   └── prod/                     docker-compose.yml e .env.example da produção (VPS)
 ├── scripts/dev/                  scripts para rodar os backends na máquina com o .env da raiz
 ├── libs/socialflux-events/       biblioteca compartilhada de eventos (outbox, relay, inbox, RabbitMQ) usada pelos serviços Spring
 ├── libs/socialflux-media/        biblioteca compartilhada de mídia (imagens PNG/JPEG/WebP com orientação EXIF, GIFs, armazenamento S3/RustFS)
@@ -74,6 +75,8 @@ social_flux/
 | Arquivo | O que representa |
 | --- | --- |
 | `caddy/Caddyfile` | Gateway (mesma origem). Remove `X-Account-Id` vindo do cliente; bloqueia `/internal/*` (404); `/auth/*` e `/.well-known/jwks.json` → authentication_service; `/media/avatars/*` → profile_service (público); `/api/usuarios*` e `/api/img/usuarios/*` → profile_service após `forward_auth`; `/api/relacoes*` → social_graph_service após `forward_auth` (sem copiar `X-User-Id`: o serviço usa o `sub` do token); `/api/postagens*` e `/media/posts/*` → post_service após `forward_auth` (as imagens de postagem não são públicas: o cookie vira Bearer e o serviço confere a visibilidade);  `/api/notificacoes*` → notification_service após `forward_auth`, com `flush_interval -1` (o stream SSE não pode ser bufferizado nem comprimido); demais `/api/*` → 404 em JSON (o legado foi desligado); o resto → frontend. Converte o cookie de acesso em `Authorization: Bearer`. Os upstreams vêm de variáveis (`AUTH_UPSTREAM`, `PROFILE_UPSTREAM`, `GRAPH_UPSTREAM`, `POST_UPSTREAM`, `NOTIFICATION_UPSTREAM`, `FRONTEND_UPSTREAM`). |
+| `prod/docker-compose.yml` | Compose de **produção (VPS)**: as imagens vêm do GHCR (publicadas pelo CD de cada repositório; `GHCR_OWNER` e `IMAGE_TAG`), com os mesmos serviços do compose de desenvolvimento (postgres e criação dos bancos, rabbitmq, rustfs e criação dos buckets, os 5 serviços Spring, frontend e gateway). O gateway tem o Caddyfile embutido em `configs` (precisa do Docker Compose >= 2.23.1) e é o **único** que entra na rede externa `proxy` (a do Caddy do servidor, que cuida do HTTPS); nenhum serviço publica porta no host. Os 4 serviços auditados entram também na rede externa `audit-net` (a do audit-service; crie uma vez com `docker network create audit-net`). Segredos só no `.env` da VPS. **Mantenha em sincronia** com o `docker-compose.yml` e o `infra/caddy/Caddyfile` da raiz (variáveis novas dos serviços e rotas novas do gateway) |
+| `prod/.env.example` | Nomes das variáveis da produção (domínio e URLs públicas, chave JWT RS256, senhas do banco, do RabbitMQ e do RustFS, SMTP real e a auditoria opcional), só com placeholders; copiar para `.env` ao lado do compose, na VPS |
 | `caddy/Caddyfile` (correlation id) | Além do roteamento acima, o gateway define `X-Correlation-Id` (`{http.request.uuid}`, sempre novo; ignora o do cliente) na requisição, inclusive no `forward_auth`, e o devolve na resposta |
 | `observability/loki/loki-config.yaml` | Loki em modo único (disco local, TSDB), retenção de 7 dias; só acessível na rede interna do compose |
 | `observability/alloy/config.alloy` | Alloy: lê os logs dos containers do projeto compose pelo socket do Docker (somente leitura), extrai `level` do JSON e envia ao Loki com os rótulos `service`, `container` e `level` (o `correlationId` fica na linha, nunca em rótulo) |
@@ -89,7 +92,7 @@ Cada aplicação (os 5 serviços Spring e o `FrontEnd/`) guarda o seu próprio C
 | `ci.yml` | Em cada **pull request**: lint e, só se passar, testes (`mvn -pl <serviço> -am test`; no frontend `lint` + `typecheck`, depois `build`, pois não há test runner) |
 | `cd.yml` | No **push na `main`** (merge): roda os testes de novo; se passarem, publica a imagem no GHCR (`ghcr.io/<dono>/social_flux_<serviço>`, tags `latest` e SHA) e atualiza o container na VPS por SSH (`docker compose pull` + `up -d`) |
 
-A publicação no GHCR usa o `GITHUB_TOKEN` (sem secret). Secrets usados pelo CD: `GHCR_USERNAME` e `GHCR_READ_TOKEN` (PAT só com `read:packages`, para a VPS fazer o pull), `VPS_HOST`, `VPS_USERNAME`, `VPS_SSH_KEY`, `VPS_PORT`, `SSH_PASSPHRASE`, `VPS_PROJECT_PATH`. O `docker-compose` da VPS deve ter serviços com o nome das pastas (`authentication_service`, ..., `frontend`) e `image: ghcr.io/<dono>/social_flux_<serviço>:latest`.
+A publicação no GHCR usa o `GITHUB_TOKEN` (sem secret). Secrets usados pelo CD: `GHCR_USERNAME` e `GHCR_READ_TOKEN` (PAT só com `read:packages`, para a VPS fazer o pull), `VPS_HOST`, `VPS_USERNAME`, `VPS_SSH_KEY`, `VPS_PORT`, `SSH_PASSPHRASE`, `VPS_PROJECT_PATH`. O `docker-compose` da VPS (referência em [`infra/prod/docker-compose.yml`](../infra/prod/docker-compose.yml)) deve ter serviços com o nome das pastas (`authentication_service`, ..., `frontend`) e `image: ghcr.io/<dono>/social_flux_<serviço>:latest`.
 
 ## `scripts/dev/`
 
