@@ -20,6 +20,7 @@
     <modules>
         <module>libs/socialflux-events</module>
         <module>libs/socialflux-media</module>
+        <module>libs/socialflux-audit</module>
         <module>authentication_service</module>
         <module>profile_service</module>
         <module>social_graph_service</module>

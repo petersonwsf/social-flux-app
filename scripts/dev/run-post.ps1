@@ -20,6 +20,8 @@ Set-Location "$root\post_service"
 # Instala as bibliotecas compartilhadas (libs/socialflux-events e libs/socialflux-media) no repositório Maven local.
 mvn -q -f "$root\libs\socialflux-events\pom.xml" -DskipTests install
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+mvn -q -f "$root\libs\socialflux-audit\pom.xml" -DskipTests install
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 mvn -q -f "$root\libs\socialflux-media\pom.xml" -DskipTests install
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 mvn spring-boot:run

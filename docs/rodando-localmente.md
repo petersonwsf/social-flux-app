@@ -42,10 +42,26 @@ Se já houver um Postgres na sua máquina na mesma porta, mude `POSTGRES_PORT` n
 
 > O gateway é necessário: ele converte o cookie de sessão em `Authorization: Bearer` e confere a revogação do token (`forward_auth`) antes de encaminhar para cada serviço.
 
+### Auditoria central (opcional)
+
+Auth, perfil, grafo e postagens podem enviar eventos de auditoria ao **audit-service** (projeto à parte,
+`petersonwsf/audit-service`). Por padrão ela fica **desligada** (`AUDIT_ENABLED=false`): os eventos nem saem do serviço e nada
+muda para quem não usa. Para ligar:
+
+1. Suba o audit-service pelo compose dele (ele cria o banco próprio e fica na rede Docker `audit-net`) e cadastre a aplicação
+   `social-flux` e uma chave (rota de administração dele; o valor da chave aparece uma única vez).
+2. No `.env`: `AUDIT_ENABLED=true`, `AUDIT_API_KEY=<a chave>` e, para os serviços em container, `AUDIT_URL=http://audit-service:8090`.
+3. **Todos em container** (`--profile apps`): a rede externa precisa existir antes: `docker network create audit-net` (uma vez).
+4. **Rodando na máquina** (scripts `run-*`): o `audit-service` não é publicado no host; use `AUDIT_URL=http://localhost:8090` só
+   se você mesmo publicou a porta no loopback para depurar. Sem isso, deixe `AUDIT_ENABLED=false`.
+
+Para conferir: cada serviço registra `Auditoria: N eventos enviados ao audit-service` a cada lote; a tabela `audit_outbox`
+do banco do serviço mostra o que está pendente (`sent_at is null`) ou falhou (`failed_at is not null`, com `last_error`).
+
 ## 2. authentication_service (porta 8081)
 
-> Os serviços dependem da biblioteca `libs/socialflux-events`. Os scripts de `scripts/dev/` já a instalam; rodando à mão,
-> instale uma vez (e depois de mudar a biblioteca), na raiz: `mvn -q -pl libs/socialflux-events -DskipTests install`.
+> Os serviços dependem das bibliotecas `libs/socialflux-events` e `libs/socialflux-audit` (e, perfil e postagens, `libs/socialflux-media`). Os scripts de `scripts/dev/` já as instalam; rodando à mão,
+> instale uma vez (e depois de mudar a biblioteca), na raiz: `mvn -q -pl libs/socialflux-events,libs/socialflux-audit -DskipTests install`.
 
 Use as **mesmas** senhas do `.env`. Em um terminal, em `authentication_service/`:
 

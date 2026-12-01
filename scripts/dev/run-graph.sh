@@ -15,4 +15,5 @@ echo "social_graph_service -> $GRAPH_DB_URL como '${GRAPH_DB_USER:-$IDENTITY_DB_
 cd "$root/social_graph_service"
 # Instala a biblioteca compartilhada de eventos (libs/socialflux-events) no repositório Maven local.
 mvn -q -f "$root/libs/socialflux-events/pom.xml" -DskipTests install
+mvn -q -f "$root/libs/socialflux-audit/pom.xml" -DskipTests install
 exec mvn spring-boot:run

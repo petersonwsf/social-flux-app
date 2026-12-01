@@ -207,7 +207,7 @@ services:
   authentication_service:
     profiles: ["apps"]
     build:
-      context: .                                  # raiz: o build inclui libs/socialflux-events
+      context: .                                  # raiz: o build inclui libs/socialflux-events e libs/socialflux-audit
       dockerfile: authentication_service/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -249,13 +249,20 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Auditoria central (audit-service, projeto à parte na rede externa audit-net). Desligada por padrão.
+      AUDIT_ENABLED: ${AUDIT_ENABLED:-false}
+      AUDIT_URL: ${AUDIT_URL:-http://audit-service:8090}
+      AUDIT_API_KEY: ${AUDIT_API_KEY:-}
+    networks:
+      - default
+      - audit-net
     ports:
       - "127.0.0.1:${AUTH_SERVICE_PORT:-8081}:8081"   # só para depuração local; não exponha na internet
 
   profile_service:
     profiles: ["apps"]
     build:
-      context: .                                  # raiz: o build inclui libs/socialflux-events e libs/socialflux-media
+      context: .                                  # raiz: o build inclui libs/socialflux-events, libs/socialflux-media e libs/socialflux-audit
       dockerfile: profile_service/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -287,13 +294,20 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Auditoria central (audit-service, projeto à parte na rede externa audit-net). Desligada por padrão.
+      AUDIT_ENABLED: ${AUDIT_ENABLED:-false}
+      AUDIT_URL: ${AUDIT_URL:-http://audit-service:8090}
+      AUDIT_API_KEY: ${AUDIT_API_KEY:-}
+    networks:
+      - default
+      - audit-net
     ports:
       - "127.0.0.1:${PROFILE_SERVICE_PORT:-8082}:8082"   # só para depuração local; não exponha na internet
 
   social_graph_service:
     profiles: ["apps"]
     build:
-      context: .                                  # raiz: o build inclui libs/socialflux-events
+      context: .                                  # raiz: o build inclui libs/socialflux-events e libs/socialflux-audit
       dockerfile: social_graph_service/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -316,17 +330,24 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Auditoria central (audit-service, projeto à parte na rede externa audit-net). Desligada por padrão.
+      AUDIT_ENABLED: ${AUDIT_ENABLED:-false}
+      AUDIT_URL: ${AUDIT_URL:-http://audit-service:8090}
+      AUDIT_API_KEY: ${AUDIT_API_KEY:-}
       # Limites antiabuso (opcionais)
       GRAPH_FOLLOW_RATE_PER_HOUR: ${GRAPH_FOLLOW_RATE_PER_HOUR:-60}
       GRAPH_MAX_FOLLOWING: ${GRAPH_MAX_FOLLOWING:-7500}
       GRAPH_MAX_PENDING_SENT: ${GRAPH_MAX_PENDING_SENT:-1000}
+    networks:
+      - default
+      - audit-net
     ports:
       - "127.0.0.1:${GRAPH_SERVICE_PORT:-8083}:8083"   # só para depuração local; não exponha na internet
 
   post_service:
     profiles: ["apps"]
     build:
-      context: .                                  # raiz: o build inclui libs/socialflux-events e libs/socialflux-media
+      context: .                                  # raiz: o build inclui libs/socialflux-events, libs/socialflux-media e libs/socialflux-audit
       dockerfile: post_service/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -351,6 +372,10 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-socialflux}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Auditoria central (audit-service, projeto à parte na rede externa audit-net). Desligada por padrão.
+      AUDIT_ENABLED: ${AUDIT_ENABLED:-false}
+      AUDIT_URL: ${AUDIT_URL:-http://audit-service:8090}
+      AUDIT_API_KEY: ${AUDIT_API_KEY:-}
       # Imagens e GIFs no bucket `post-media` do RustFS. Credencial raiz por ora (D18).
       RUSTFS_ENDPOINT: http://rustfs:9000
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
@@ -360,6 +385,9 @@ services:
       # Limites (opcionais, D10)
       POST_RATE_POSTS_PER_HOUR: ${POST_RATE_POSTS_PER_HOUR:-60}
       POST_RATE_LIKES_PER_HOUR: ${POST_RATE_LIKES_PER_HOUR:-600}
+    networks:
+      - default
+      - audit-net
     ports:
       - "127.0.0.1:${POST_SERVICE_PORT:-8084}:8084"   # só para depuração local; não exponha na internet
 
@@ -508,3 +536,10 @@ volumes:
   loki_data:
   alloy_data:
   grafana_data:
+
+networks:
+  # Rede compartilhada com o audit-service (projeto à parte). Crie uma vez: docker network create audit-net
+  # Só é exigida ao subir os serviços (`--profile apps`); com `--profile host` (infra apenas) não é usada.
+  audit-net:
+    external: true
+    name: audit-net

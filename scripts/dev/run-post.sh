@@ -17,5 +17,6 @@ echo "post_service -> $POST_DB_URL como '${POST_DB_USER:-$IDENTITY_DB_USER}'; JW
 cd "$root/post_service"
 # Instala as bibliotecas compartilhadas (libs/socialflux-events e libs/socialflux-media) no repositório Maven local.
 mvn -q -f "$root/libs/socialflux-events/pom.xml" -DskipTests install
+mvn -q -f "$root/libs/socialflux-audit/pom.xml" -DskipTests install
 mvn -q -f "$root/libs/socialflux-media/pom.xml" -DskipTests install
 exec mvn spring-boot:run

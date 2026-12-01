@@ -25,7 +25,7 @@ social_flux/
 ├── .env.example                  nomes das variáveis do ambiente (copiar para .env, que não é versionado)
 ├── .gitignore                    ignora .env, *.pem, node_modules, target/ e arquivos de IDE
 ├── .dockerignore                 contexto de build da raiz (auth e profile): exclui .git, target, node_modules, segredos e FrontEnd
-├── pom.xml                       agregador Maven (só lista módulos): libs/socialflux-events, libs/socialflux-media, authentication_service, profile_service, social_graph_service, post_service, notification_service
+├── pom.xml                       agregador Maven (só lista módulos): libs/socialflux-events, libs/socialflux-media, libs/socialflux-audit, authentication_service, profile_service, social_graph_service, post_service, notification_service
 ├── docker-compose.yml            ambiente de desenvolvimento completo (perfis `host` e `apps`)
 ├── docs/                         documentação transversal (este diretório)
 ├── infra/                        configuração de infraestrutura compartilhada
@@ -33,6 +33,7 @@ social_flux/
 ├── scripts/dev/                  scripts para rodar os backends na máquina com o .env da raiz
 ├── libs/socialflux-events/       biblioteca compartilhada de eventos (outbox, relay, inbox, RabbitMQ) usada pelos serviços Spring
 ├── libs/socialflux-media/        biblioteca compartilhada de mídia (imagens PNG/JPEG/WebP com orientação EXIF, GIFs, armazenamento S3/RustFS)
+├── libs/socialflux-audit/        biblioteca compartilhada de auditoria (outbox local `audit_outbox` e relay para o audit-service)
 ├── FrontEnd/                     SPA React + TypeScript (Vite)
 ├── authentication_service/       serviço de identidade (Spring Boot + PostgreSQL)
 ├── profile_service/              serviço de perfil (Spring Boot + PostgreSQL)
@@ -46,10 +47,10 @@ social_flux/
 
 | Arquivo | O que representa |
 | --- | --- |
-| `pom.xml` | Agregador Maven: `mvn -pl <serviço> -am test` na raiz testa um serviço compilando as bibliotecas (`libs/socialflux-events`, `libs/socialflux-media`) junto; `mvn test` testa tudo. Não é parent de ninguém |
-| `.dockerignore` | Usado pelos builds dos serviços Spring, que têm a raiz como contexto para copiar `libs/socialflux-events` e `libs/socialflux-media` |
-| `docker-compose.yml` | Define `postgres` (uma instância, um banco por serviço), `profile_db_init`, `graph_db_init`, `post_db_init` e `notification_db_init` (criam os bancos `profile`, `social_graph`, `post` e `notification`), `rabbitmq`, `mailpit`, `rustfs` (armazenamento de mídia compatível com S3, buckets privados, API só no loopback do host, console desligado) e `rustfs_init` (cria os buckets `post-media` e `avatars`), as aplicações (perfil `apps`; `profile_service` e `post_service` esperam o `rustfs_init`), `gateway` (perfil `apps`) e `gateway_host` (perfil `host`, aponta para as apps rodando no host). Volumes nomeados: `postgres_data`, `rabbitmq_data`, `rustfs_data` (avatares e imagens de postagem ficam nos buckets `avatars` e `post-media` do RustFS) |
-| `.env.example` | Senhas dos bancos (inclui `GRAPH_DB_NAME`, os limites `GRAPH_*` do grafo e `NOTIFICATION_DB_NAME` e `NOTIFICATION_*` de Notificações), do RabbitMQ e do RustFS (`RUSTFS_ACCESS_KEY` só com `A-Z` e `0-9`), chave JWT RS256, TTLs da sessão, nomes dos cookies, URLs públicas e remetente de e-mail. Só nomes/valores de exemplo |
+| `pom.xml` | Agregador Maven: `mvn -pl <serviço> -am test` na raiz testa um serviço compilando as bibliotecas (`libs/socialflux-events`, `libs/socialflux-media`, `libs/socialflux-audit`) junto; `mvn test` testa tudo. Não é parent de ninguém |
+| `.dockerignore` | Usado pelos builds dos serviços Spring, que têm a raiz como contexto para copiar `libs/socialflux-events`, `libs/socialflux-media` e `libs/socialflux-audit` |
+| `docker-compose.yml` | Os serviços auditados (`authentication_service`, `profile_service`, `social_graph_service`, `post_service`) recebem `AUDIT_ENABLED`/`AUDIT_URL`/`AUDIT_API_KEY` e entram na rede externa `audit-net` (a do audit-service; crie com `docker network create audit-net` antes de subir `--profile apps`). Define `postgres` (uma instância, um banco por serviço), `profile_db_init`, `graph_db_init`, `post_db_init` e `notification_db_init` (criam os bancos `profile`, `social_graph`, `post` e `notification`), `rabbitmq`, `mailpit`, `rustfs` (armazenamento de mídia compatível com S3, buckets privados, API só no loopback do host, console desligado) e `rustfs_init` (cria os buckets `post-media` e `avatars`), as aplicações (perfil `apps`; `profile_service` e `post_service` esperam o `rustfs_init`), `gateway` (perfil `apps`) e `gateway_host` (perfil `host`, aponta para as apps rodando no host). Volumes nomeados: `postgres_data`, `rabbitmq_data`, `rustfs_data` (avatares e imagens de postagem ficam nos buckets `avatars` e `post-media` do RustFS) |
+| `.env.example` | `AUDIT_ENABLED`, `AUDIT_URL` e `AUDIT_API_KEY` (auditoria central, só os nomes), senhas dos bancos (inclui `GRAPH_DB_NAME`, os limites `GRAPH_*` do grafo e `NOTIFICATION_DB_NAME` e `NOTIFICATION_*` de Notificações), do RabbitMQ e do RustFS (`RUSTFS_ACCESS_KEY` só com `A-Z` e `0-9`), chave JWT RS256, TTLs da sessão, nomes dos cookies, URLs públicas e remetente de e-mail. Só nomes/valores de exemplo |
 | `README.md` | Ponto de entrada: tabela das pastas, comandos para subir o ambiente e o diagrama de comunicação |
 | `CLAUDE.md` | Contexto, stack, comandos e regras de trabalho para o Claude Code |
 
@@ -94,12 +95,12 @@ A publicação no GHCR usa o `GITHUB_TOKEN` (sem secret). Secrets usados pelo CD
 | Arquivo | O que faz |
 | --- | --- |
 | `load-env.ps1` | Funções PowerShell compartilhadas: carrega o `.env` da raiz no processo (`Import-DotEnv`) e lê variáveis com padrão (`Get-EnvOr`) |
-| `run-auth.ps1` / `run-auth.sh` | Instala `libs/socialflux-events` e roda o `authentication_service` no host (porta 8081) com as credenciais do `.env` |
-| `run-graph.ps1` / `run-graph.sh` | Instala `libs/socialflux-events` e roda o `social_graph_service` no host (porta 8083), com JWKS do auth e RabbitMQ |
-| `run-post.ps1` / `run-post.sh` | Instala `libs/socialflux-events` e `libs/socialflux-media` e roda o `post_service` no host (porta 8084), com JWKS do auth, RabbitMQ e mídia no RustFS (`localhost:9000`) |
+| `run-auth.ps1` / `run-auth.sh` | Instala `libs/socialflux-events` e `libs/socialflux-audit` e roda o `authentication_service` no host (porta 8081) com as credenciais do `.env` |
+| `run-graph.ps1` / `run-graph.sh` | Instala `libs/socialflux-events` e `libs/socialflux-audit` e roda o `social_graph_service` no host (porta 8083), com JWKS do auth e RabbitMQ |
+| `run-post.ps1` / `run-post.sh` | Instala `libs/socialflux-events`, `libs/socialflux-media` e `libs/socialflux-audit` e roda o `post_service` no host (porta 8084), com JWKS do auth, RabbitMQ e mídia no RustFS (`localhost:9000`) |
 | `run-notification.ps1` / `run-notification.sh` | Instala `libs/socialflux-events` e roda o `notification_service` no host (porta 8085), com JWKS do auth e RabbitMQ |
 | `seed-relacoes.ps1` | Só dev: cria contas de teste (`mock_seguidor_NN` seguem você, `mock_seguido_NN` você segue) pela API do gateway, para encher as listas de seguidores/seguidos; pede a sua senha no prompt |
-| `run-profile.ps1` / `run-profile.sh` | Instala `libs/socialflux-events` e `libs/socialflux-media` e roda o `profile_service` no host (porta 8082), com JWKS do auth e avatares no RustFS (`localhost:9000`) |
+| `run-profile.ps1` / `run-profile.sh` | Instala `libs/socialflux-events`, `libs/socialflux-media` e `libs/socialflux-audit` e roda o `profile_service` no host (porta 8082), com JWKS do auth e avatares no RustFS (`localhost:9000`) |
 
 ## Comunicação entre as peças
 
@@ -136,5 +137,16 @@ notification_service ──SSE (/api/notificacoes/stream)──► navegador (te
 - **Sessão:** JWT RS256 de acesso (cookie `at`/`__Host-at`) + refresh token opaco rotativo (cookie `rt`/`__Secure-rt`, só em `/auth`).
   Os serviços validam o JWT pelo JWKS; a revogação imediata é checada pelo `forward_auth` no gateway.
 - **Logs e rastreabilidade:** o gateway cria o `X-Correlation-Id`; os serviços o põem no MDC (`correlationId`), gravam no envelope dos eventos que publicam e o retomam ao consumi-los (`libs/socialflux-events`, pacote `logging`). Em container os serviços escrevem JSON no stdout; o Alloy envia ao Loki e o Grafana (`docker compose --profile observability up -d`, http://localhost:3000) pesquisa por serviço, nível e `correlationId`. Em produção o Caddy do servidor que fica na frente do gateway não precisa de nada: o gateway interno cria o id.
+- **Auditoria central:** `authentication_service`, `profile_service`, `social_graph_service` e `post_service` registram eventos de
+  auditoria (quem fez o quê, em quê, quando, de onde, com que resultado) pela biblioteca `libs/socialflux-audit`: o
+  `AuditRecorder` grava na outbox local `audit_outbox` (na transação da ação, ou em transação própria para falhas e negações) e um
+  relay envia em lote ao **audit-service** (repositório `petersonwsf/audit-service`, `POST /v1/events`, rede Docker externa
+  `audit-net`, host `audit-service:8090`). A aplicação é `social-flux` (fixada pela chave `AUDIT_API_KEY`) e o `service` é
+  `auth`/`profile`/`graph`/`post`. O audit-service é idempotente por `eventId`; fora do ar, os eventos esperam na outbox.
+  Só ids (UUID), nomes de campos e categorias: nunca e-mail, senha, token, telefone, data de nascimento nem texto de postagem.
+  O gerenciador do portfólio apenas lê. Ações: auth (`REGISTER`, `LOGIN_SUCCESS`, `LOGIN_FAILURE`, `PASSWORD_*`, `EMAIL_VERIFIED`,
+  `ACCOUNT_DELETED`, `LOGOUT`, `SESSION_REVOKED`, `REFRESH_REUSE`), profile (`PROFILE_UPDATED`, `PROFILE_PRIVACY_CHANGED`,
+  `AVATAR_CHANGED`), graph (`FOLLOW_REQUEST_APPROVED`, `FOLLOW_REQUEST_REJECTED`, `FOLLOWER_REMOVED`) e post (`POST_DELETED`,
+  `REPLY_DELETED`, `CONTENT_REFUSED`).
 - **Eventos:** exchange topic `socialflux.events`, routing key = tipo do evento, outbox transacional no produtor, inbox
   idempotente no consumidor, fila de mensagens mortas `socialflux.events.dead` — tudo pela biblioteca `libs/socialflux-events`.
