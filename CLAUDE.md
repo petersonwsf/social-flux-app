@@ -12,6 +12,7 @@ over SSE) are all migrated; the legacy backend was shut down and removed from th
 ## Stack
 - **Frontend:** React 18 + TypeScript (strict) + Vite · **Bootstrap 5** (+ `data-bs-*` JS) · Formik + Yup · axios · react-router 6 · ionicons
 - **New services:** Spring Boot 4 · Java 21 · Spring Security · JPA + Flyway · PostgreSQL 17 · RabbitMQ (outbox/inbox) · JWT RS256
+- **Audit:** central `audit-service` (own repository `petersonwsf/audit-service`, own PostgreSQL, **outside** this compose; reached through the external Docker network `audit-net` at `audit-service:8090`) · client library `libs/socialflux-audit`
 - **Infra:** Docker Compose · Caddy 2 (gateway, same origin) · Mailpit (dev SMTP) · RustFS (S3-compatible media storage, private buckets) · Loki + Alloy + Grafana (logs, opt-in compose profile `observability`)
 
 ## Structure (monorepo)
@@ -24,6 +25,7 @@ over SSE) are all migrated; the legacy backend was shut down and removed from th
 | `post_service/` | Posts: posts, replies (posts with a parent), likes and post media (images and GIFs in RustFS); JWT resource server; keeps local copies of `profile.*` (authors) and `follow.*` (accepted edges) to enforce private-account visibility server-side; publishes `post.*`; cursor-paginated feed with embedded counters | 8084 |
 | `notification_service/` | Notifications: generated only from events (`post.*`, `follow.*`, `profile.*`; no create route), grouped per post/day, 45-day retention; REST list/count/mark-seen and a real-time SSE stream (`/api/notificacoes/stream`, closes in ≤15 min and never renews the session); JWT resource server; consumes only (publishes nothing) | 8085 |
 | `libs/socialflux-events/` | Shared event library (transactional outbox, relay, idempotent inbox, RabbitMQ topology) used by every Spring service; auto-configured, `socialflux.events.*` properties | — |
+| `libs/socialflux-audit/` | Shared audit client library (local `audit_outbox` per service, `AuditRecorder` with `inTransaction`/`independent` modes, batched relay to the central audit-service); auto-configured, `socialflux.audit.*` properties | — |
 | `libs/socialflux-media/` | Shared media library (PNG/JPEG/WebP validation and re-encoding with EXIF orientation, GIF sanitizer, S3/RustFS storage, concurrency limit); auto-configured, `socialflux.media.*` properties | — |
 | `infra/` | `caddy/Caddyfile` (gateway routing; creates the `X-Correlation-Id`), `observability/` (Loki, Alloy and Grafana config + provisioned dashboard) | 8080 (gateway), 3000 (Grafana) |
 | `scripts/dev/` | Scripts that run each backend on the host using the root `.env` (`.ps1` and `.sh`) | — |
@@ -60,7 +62,7 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 
 ## Commands
 - **Infra only (apps on host):** `docker compose --profile host up -d` (Postgres, RabbitMQ, RustFS, Mailpit + gateway on :8080; needs `RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` in `.env`) · status: `docker compose ps`
-- **Everything in containers:** `docker compose --profile apps up -d --build` → http://localhost:8080
+- **Everything in containers:** `docker network create audit-net` (once; the audit network is external) then `docker compose --profile apps up -d --build` → http://localhost:8080
 - **Stop:** `docker compose down` (never with `-v` without asking)
 - **Backends on host** (from the repo root, read `.env`): `scripts/dev/run-auth.ps1`, `run-profile.ps1`, `run-graph.ps1`, `run-post.ps1`, `run-notification.ps1` (or the `.sh` versions)
 - **Spring services:** from the root, `mvn -pl <service> -am test` (also builds the `libs/*` libraries; integration tests use embedded PostgreSQL, no Docker needed) · inside a service folder, `mvn test` / `mvn spring-boot:run` after `mvn -pl libs/socialflux-events,libs/socialflux-media install` from the root · the root `pom.xml` is only an aggregator
@@ -116,6 +118,13 @@ The account and the profile share the same **UUIDv7**, the only user id in the s
 7. Frontends must be **responsive and mobile-first**, using Bootstrap breakpoints (`d-lg-*`, `col-md-*`…); the authenticated layout uses a sidebar on desktop and header/footer bars on mobile.
 8. Always run the tests (`mvn test`) after a new implementation in a Spring service.
 9. **New code must log whenever it is useful to follow the process** (see *Logging and observability*): a new service method, handler, job, integration or failure path ships with its log lines, in the same commit.
+
+## Central audit
+- **Audited services:** `authentication_service` (`auth`), `profile_service` (`profile`), `social_graph_service` (`graph`) and `post_service` (`post`) record audit events (who did what, on what, when, from where, with what outcome) for application `social-flux`; `notification_service` does not. The audit-service is idempotent by `eventId`; the portfolio manager only reads it.
+- **How:** inject `AuditRecorder` (`libs/socialflux-audit`) and call `inTransaction(entry)` (same transaction as the action, `MANDATORY`) or `independent(entry)` (`REQUIRES_NEW`, for failures/denials that must survive a rollback, e.g. `LOGIN_FAILURE`, `REFRESH_REUSE`, `CONTENT_REFUSED`). Never write to the audit-service over HTTP directly. Each service owns its `audit_outbox` table (Flyway migration) and the relay sends it in batches.
+- **Rule:** any new action that changes security-relevant state, denies/refuses something, or changes who can see what **must be audited in the same commit**, with a stable `UPPER_SNAKE` action name. High-volume, low-value events (follow/unfollow, likes, reads) are not audited.
+- **Never audit personal data:** only UUIDs, field *names*, categories and scores — never e-mail, password, token, cookie, phone, birth date or post text/images (the audit-service also rejects `detail` keys that look like personal data). IP and user agent travel only to the audit-service, never to logs.
+- **Config:** `AUDIT_ENABLED` (default `false`), `AUDIT_URL`, `AUDIT_API_KEY` (a secret: only in the git-ignored `.env`/the VPS); services join the external network `audit-net` (`docker network create audit-net` once). With `AUDIT_ENABLED=false` an in-memory recorder is used, so tests read events from `InMemoryAuditRecorder`.
 
 ## Logging and observability
 - **Every new piece of code logs what is needed to follow the process in production.** A feature that changes state, consumes/publishes an event, runs a job, calls another system or handles a failure is not done without its logs. Do not add noise either: no log per iteration of a loop or per row read.

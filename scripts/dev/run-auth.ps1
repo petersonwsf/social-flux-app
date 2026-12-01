@@ -22,4 +22,6 @@ Set-Location "$root\authentication_service"
 # Instala a biblioteca compartilhada de eventos (libs/socialflux-events) no repositório Maven local.
 mvn -q -f "$root\libs\socialflux-events\pom.xml" -DskipTests install
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+mvn -q -f "$root\libs\socialflux-audit\pom.xml" -DskipTests install
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 mvn spring-boot:run

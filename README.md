@@ -9,6 +9,7 @@
 | `social_graph_service/` | **Novo** serviço do grafo social (seguir, seguidores, solicitações e bloqueio de usuários; PostgreSQL próprio; no compose, no gateway em `/api/relacoes*` e no frontend) |
 | `libs/socialflux-events/` | Biblioteca compartilhada de eventos (outbox, inbox, RabbitMQ) dos serviços Spring Boot |
 | `libs/socialflux-media/` | Biblioteca compartilhada de mídia (validação e re-codificação de imagens, GIFs, armazenamento S3/RustFS) |
+| `libs/socialflux-audit/` | Biblioteca compartilhada de auditoria (outbox local por serviço e envio em lote ao audit-service) |
 | `FrontEnd/` | SPA React + TypeScript (Vite) |
 | `infra/` | Caddy (gateway) de desenvolvimento |
 | `docs/` | Arquitetura geral (`ARCHITECTURE.md`), análise do backend e planos de migração. Cada app tem também o seu `docs/ARCHITECTURE.md` (e o FrontEnd, `docs/COMPONENTS.md`) |
@@ -32,6 +33,7 @@ Sem o perfil `host` (`docker compose up -d`) sobem só os bancos, o RabbitMQ, o 
 docker compose --profile apps up -d --build     # http://localhost:8080
 ```
 
+- Auditoria central (opcional): `auth`, `profile`, `graph` e `post` enviam eventos de auditoria ao **audit-service** (projeto à parte, rede Docker externa `audit-net`: `docker network create audit-net` uma vez). Ligue com `AUDIT_ENABLED=true`, `AUDIT_URL` e `AUDIT_API_KEY` no `.env`; desligada por padrão. Detalhes em `docs/ARCHITECTURE.md`.
 - Caixa de e-mail (verificação/redefinição de senha): http://localhost:8025
 - Painel do RabbitMQ: http://localhost:15672 (usuário/senha: `RABBITMQ_USER`/`RABBITMQ_PASSWORD` do `.env`)
 - Logs de todos os serviços no Grafana (Loki), seguindo uma ação por todos eles pelo `correlationId`: `docker compose --profile apps --profile observability up -d` → http://localhost:3000 (usuário/senha: `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` do `.env`)

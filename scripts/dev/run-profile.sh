@@ -17,5 +17,6 @@ echo "profile_service -> $PROFILE_DB_URL como '${PROFILE_DB_USER:-$IDENTITY_DB_U
 cd "$root/profile_service"
 # Instala as bibliotecas compartilhadas (libs/socialflux-events e libs/socialflux-media) no repositório Maven local.
 mvn -q -f "$root/libs/socialflux-events/pom.xml" -DskipTests install
+mvn -q -f "$root/libs/socialflux-audit/pom.xml" -DskipTests install
 mvn -q -f "$root/libs/socialflux-media/pom.xml" -DskipTests install
 exec mvn spring-boot:run
