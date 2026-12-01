@@ -539,9 +539,9 @@ registrada no README do `profile_service` (seção de eventos).
 | --- | --- | --- |
 | 1–4 | `notification_service`: esqueleto, segurança, migração `V1`, consumidores `profile.*`/`follow.*`/`post.*`, grupos e atores, API REST, SSE (fila por conexão, prazo, reenvio por `seq`, fecha o mais antigo) | `notification_service/` — 54 testes (eventos, API, SSE com cliente real) |
 | 5 | Compose (`notification_db_init`, `notification_service`), Caddyfile (`flush_interval -1`), scripts `run-notification`, variáveis `NOTIFICATION_*` no `.env.example` e no `.env` local | `docker-compose.yml`, `infra/caddy/Caddyfile`, `scripts/dev/` |
-| 6 | Frontend: lista agrupada e paginada, Aceitar/Recusar na notificação, toast (D14), stream com reconexão e sonda sem renovar a sessão, aba líder (D10) | `FrontEnd/src/lib/notificacoes*.ts`, `contexts/NotificationsProvider.tsx` |
+| 6 | Frontend: lista agrupada e paginada, Aceitar/Recusar na notificação, toast (D14), stream com reconexão e sonda sem renovar a sessão, aba líder (D10) | `frontend/src/lib/notificacoes*.ts`, `contexts/NotificationsProvider.tsx` |
 | 7 | Legado desligado: `BackEnd/` fora do git (pasta local ignorada), MySQL, `legacy_backend`, `run-legacy`, projeção `usuario` do `profile_service`; `/api/*` sem dono responde 404 em JSON | compose, Caddyfile, `profile_service` |
-| 8 | Só UUID: `legacy_id`/`legacy_user_id`/`legacy_uid`/`X-User-Id` removidos de auth, profile, grafo e posts (migrações `V2`/`V3`); `Usuario.id` é o UUID no frontend; `accountId` saiu do JSON | todos os serviços e `FrontEnd/` |
+| 8 | Só UUID: `legacy_id`/`legacy_user_id`/`legacy_uid`/`X-User-Id` removidos de auth, profile, grafo e posts (migrações `V2`/`V3`); `Usuario.id` é o UUID no frontend; `accountId` saiu do JSON | todos os serviços e `frontend/` |
 
 **Diferenças em relação ao plano:** a tabela `notification_removed` (túmulos de "desfazer") não foi criada: `post.*` e `follow.*`
 chegam em ordem dentro da sua fila e o perfil ausente é tratado na leitura; `follow_removed` (túmulos de vínculos) existe. A
@@ -555,4 +555,4 @@ exceção de contrato da §13.2 (tirar `legacyId` da `.v1`) foi aplicada na orde
 - O `.env` local ganhou as variáveis `NOTIFICATION_*`; as `LEGACY_*`/`MYSQL_*` antigas ficam sem uso (podem ser apagadas).
 - A pasta local `BackEnd/` ainda existe (ignorada pelo git, com um `.git` aninhado antigo): pode ser apagada à mão. O volume Docker
   `social-flux_mysql_data` também ficou: só se apaga com `docker volume rm` (decisão do dono do projeto).
-- A dependência `concurrently` do `FrontEnd/package.json` ficou sem uso (os scripts `start*` saíram).
+- A dependência `concurrently` do `frontend/package.json` ficou sem uso (os scripts `start*` saíram).

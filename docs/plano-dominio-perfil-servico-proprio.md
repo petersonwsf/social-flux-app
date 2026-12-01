@@ -7,7 +7,7 @@ Data: 2026-11-10 · Complementa `analise-backend-e-migracao-spring-boot.md` e `p
 > D5 = RabbitMQ sobe no `docker-compose.yml` da raiz. O PostgreSQL é o do compose da raiz, com **um banco por serviço**
 > (`profile` ao lado do banco do auth) reutilizando as credenciais `IDENTITY_DB_*`. Implementação: `profile_service/`
 > (README próprio), `authentication_service/` (cadastro orquestrado, outbox, token de serviço), `infra/` (Caddy, MySQL) e
-> `FrontEnd/` (`/auth/me` só identidade + `GET /api/usuarios/me`; fotos em `/media/avatars`).
+> `frontend/` (`/auth/me` só identidade + `GET /api/usuarios/me`; fotos em `/media/avatars`).
 > Pendências conhecidas: ver o fim deste arquivo (§14).
 
 > **Premissa (definida pelo dono do projeto): não existem dados em nenhum banco ainda.** Logo, não há importação de usuários,

@@ -428,7 +428,7 @@ services:
   frontend:
     profiles: ["apps"]
     build:
-      context: ./FrontEnd
+      context: ./frontend
       args:
         VITE_API_URL: ""   # mesma origem (via gateway)
     restart: unless-stopped

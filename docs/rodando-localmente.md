@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File scripts/dev/run-post.ps1      # post_se
 powershell -ExecutionPolicy Bypass -File scripts/dev/run-notification.ps1   # notification_service (8085)
 ```
 
-(bash: `./scripts/dev/run-auth.sh`, `run-profile.sh`, `run-graph.sh`, `run-post.sh` e `run-notification.sh`.) E em `FrontEnd/`: `npm ci && npm run dev`.
+(bash: `./scripts/dev/run-auth.sh`, `run-profile.sh`, `run-graph.sh`, `run-post.sh` e `run-notification.sh`.) E em `frontend/`: `npm ci && npm run dev`.
 
 Os scripts usam **o banco, o usuário e a senha do seu `.env`** — os mesmos dos containers. Os dois erros mais comuns ao rodar
 na mão vêm de usar valores diferentes dos do `.env`:
@@ -129,7 +129,7 @@ usuários e relações criados **depois** de subir (sem bootstrap). Para ver o t
 
 ## 3. Frontend (porta 5173)
 
-Em `FrontEnd/`:
+Em `frontend/`:
 
 ```bash
 npm ci

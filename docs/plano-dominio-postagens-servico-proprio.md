@@ -420,7 +420,7 @@ O `excerpt` existe para o futuro serviço de Notificações montar "curtiu seu p
 | `infra/caddy/Caddyfile` | `/api/postagens*` e `/media/posts/*` → `post_service` (com `forward_auth`); remover `/api/img` do legado ao final | **sim** |
 | `infra/mysql/schema.sql` | Fase 8: remove `postagem`, `curtida` e `relacao`; `notification.id_post` → `VARCHAR(36)` | **sim** (esquema) |
 | `.env.example` | Credenciais e buckets do RustFS, `POST_*` | — |
-| `FrontEnd/` | Novo contrato (§8), paginação, `imagem`, GIFs, datas ISO | contrato de API: **sim** |
+| `frontend/` | Novo contrato (§8), paginação, `imagem`, GIFs, datas ISO | contrato de API: **sim** |
 | `BackEnd/` | Remoção (§11.3) e ajuste de `notification.id_post` | — |
 | `social_graph_service/` | Remover a projeção legada (§11.5) | — |
 | Docs/`CLAUDE.md`/`scripts/dev/run-post.*` | Atualizados em cada fase | — |
@@ -554,9 +554,9 @@ os arquivos listados em 16.3.
 
 | Regra | Como aplicar aqui |
 | --- | --- |
-| Idioma | Comentários, mensagens de erro/log (`mensagem`), documentação e **commits em pt-BR**. Em `post_service/` e nas libs, **nomes de classes/métodos/variáveis em inglês** (como `profile_service`). `FrontEnd/` e `BackEnd/` usam nomes em português. JSON da API pública em português/snake_case (`foto_perfil`, `{ mensagem, sucesso, codigo }`) |
+| Idioma | Comentários, mensagens de erro/log (`mensagem`), documentação e **commits em pt-BR**. Em `post_service/` e nas libs, **nomes de classes/métodos/variáveis em inglês** (como `profile_service`). `frontend/` e `BackEnd/` usam nomes em português. JSON da API pública em português/snake_case (`foto_perfil`, `{ mensagem, sucesso, codigo }`) |
 | Commits | Conventional Commits em pt-BR, `tipo(escopo): descrição no imperativo`; **um commit por tarefa concluída**; docs no mesmo commit da mudança. Escopos: `postagens`, `midia`, `perfil`, `frontend`, `legado`, `infra`, `grafo`. Terminar a mensagem com a linha de coautoria que a ferramenta indicar |
-| Documentação no mesmo commit | Arquivo novo/movido → `docs/ARCHITECTURE.md` do app; rota/evento/variável/tabela nova → `README.md` do app (+ `.env.example` e `README.md` da raiz se transversal); gateway/compose/scripts → `docs/ARCHITECTURE.md` da raiz; componente do frontend → `FrontEnd/docs/COMPONENTS.md` |
+| Documentação no mesmo commit | Arquivo novo/movido → `docs/ARCHITECTURE.md` do app; rota/evento/variável/tabela nova → `README.md` do app (+ `.env.example` e `README.md` da raiz se transversal); gateway/compose/scripts → `docs/ARCHITECTURE.md` da raiz; componente do frontend → `frontend/docs/COMPONENTS.md` |
 | Testes | `mvn -pl <serviço> -am test` na raiz após cada implementação em serviço Spring; frontend: `npm run typecheck`, `npm run lint`, `npm run build`. Sem `any`, sem `console.log`/`System.out.println` |
 | Banco | Mudança de esquema = **nova migração Flyway**, nunca editar uma existente. Um banco por serviço; **nenhum serviço lê o banco de outro** |
 | Identidade | Sempre do `sub` do JWT; ids em caminho/corpo só são conferidos. Nenhuma rota aceita autor, `id_usuario` ou id de curtida do cliente |
@@ -579,7 +579,7 @@ os arquivos listados em 16.3.
 | Outbox/inbox/relay/RabbitMQ | `libs/socialflux-events` (README e `docs/ARCHITECTURE.md`); filas do consumidor: `social_graph_service/.../events/Amqp` |
 | Validação e re-codificação de imagem, armazenamento | `profile_service/.../storage/{AvatarProcessor,StorageService,LocalDiskStorage,AvatarKeys}` e `service/AvatarService`, `web/MediaController` |
 | Dockerfile com contexto na raiz, script `run-*.ps1/.sh`, entradas de compose/Caddy | `social_graph_service/Dockerfile`, `scripts/dev/run-graph.*`, blocos `social_graph_service`/`graph_db_init` do `docker-compose.yml` e o bloco `@graph` do `Caddyfile` |
-| Frontend: service tipado, hooks com paginação, modal/lista com "carregar mais" | `FrontEnd/src/services/relacaoService.ts`, `hooks/{useRelacao,useListaRelacoes,useRelacoesPendentes,useModalAberto}`, `components/modals/ModalListUsers` |
+| Frontend: service tipado, hooks com paginação, modal/lista com "carregar mais" | `frontend/src/services/relacaoService.ts`, `hooks/{useRelacao,useListaRelacoes,useRelacoesPendentes,useModalAberto}`, `components/modals/ModalListUsers` |
 
 ### 16.4 Dependências aprovadas e configuração
 
@@ -728,7 +728,7 @@ gravar um `post.deleted.v1` por postagem removida; **depois do commit** apagar o
 
 ### 16.7 Frontend (contrato `/api/postagens`)
 
-Arquivos que citam o modelo antigo e precisam mudar (`FrontEnd/src/…`): `types/api.ts` (`Postagem.id: string`, `criado_em` ISO, `imagem`, contadores; remover `Curtida`,
+Arquivos que citam o modelo antigo e precisam mudar (`frontend/src/…`): `types/api.ts` (`Postagem.id: string`, `criado_em` ISO, `imagem`, contadores; remover `Curtida`,
 `LocalDateTimeArray` quando não houver mais uso — as notificações do legado ainda usam; conferir antes), `services/postagemService.ts` e `services/curtidaService.ts` (substituir pelo contrato
 novo; o serviço de curtida some ou vira parte do de postagem), `hooks/usePostagens.ts` (paginação por cursor + "carregar mais"), `hooks/useCurtidas.ts` (usa `curtido`/`curtidas` da própria postagem e
 `PUT/DELETE …/curtida`), `hooks/useNumeroRespostas.ts` (usa `respostas`; pode ser removido), `hooks/usePostagemActions.ts` (multipart com `pai` UUID; `useExcluirPostagem`),
@@ -738,7 +738,7 @@ a cadeia de pais passa a usar `GET /{id}/ancestrais` em vez da recursão embutid
 (`accept="image/png,image/jpeg,image/webp,image/gif"`, validação de tamanho no cliente só como conveniência, mensagens dos novos códigos de erro),
 `pages/{Home,Perfil/PerfilPostagens,PostPage,CriarPostagem}` (feed `GET /api/postagens/feed`, perfil `GET /api/postagens?autor=&filtro=`, rota `/postagem/:id` com id string),
 `components/notifications/Notification.tsx` (o link `/postagem/${id_post}` passa a receber string UUID) e `types` de notificação (`id_post: string | null`).
-Regras: sem `any`; chamadas só em `services/`; estado em hooks; componentes < ~300 linhas; Bootstrap e tokens de `theme.css`; ícones novos em `lib/icons.ts`; atualizar `FrontEnd/docs/ARCHITECTURE.md`
+Regras: sem `any`; chamadas só em `services/`; estado em hooks; componentes < ~300 linhas; Bootstrap e tokens de `theme.css`; ícones novos em `lib/icons.ts`; atualizar `frontend/docs/ARCHITECTURE.md`
 e `COMPONENTS.md` no mesmo commit; responsivo/mobile-first. Notificações de curtida/comentário **continuam criadas pelo frontend** (D11), agora com o id UUID da postagem.
 
 ### 16.8 Legado e grafo: o que remover/alterar na Fase 8 (só depois do frontend novo estar em uso)
